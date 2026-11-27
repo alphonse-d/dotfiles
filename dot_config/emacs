@@ -19,14 +19,12 @@
 (advice-add 'package-install :around #'my/package-install-refresh-on-miss)
 
 ;;; File cleanup (backups + autosaves)
-(setq backup-directory-alist
-      `(("." . "~/.emacs.d/backups/")))
-
-(setq auto-save-file-name-transforms
-      `((".*" "~/.emacs.d/auto-saves/" t)))
-
-(make-directory "~/.emacs.d/backups/" t)
-(make-directory "~/.emacs.d/auto-saves/" t)
+(let ((backups    (expand-file-name "backups/" user-emacs-directory))
+      (auto-saves (expand-file-name "auto-saves/" user-emacs-directory)))
+  (setq backup-directory-alist `(("." . ,backups)))
+  (setq auto-save-file-name-transforms `((".*" ,auto-saves t)))
+  (make-directory backups t)
+  (make-directory auto-saves t))
 
 ;;; Editor defaults
 ;; Absolute line numbers in code and text buffers only.
