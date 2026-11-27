@@ -441,25 +441,41 @@ Returns non-nil when it converted something."
   (consult-ripgrep org-roam-directory))
 (global-set-key (kbd "C-c n s") #'my/consult-ripgrep-roam)
 
-;;;; Agenda files: the fixed files, plus any roam note containing a task
+;;;; Agenda files: the fixed files, plus roam notes with open tasks
 ;; Found by grepping for task headings rather than by maintaining a :project:
 ;; filetag, so nothing is written back into the notes and there is no database
-;; round-trip.  Notes whose tasks are all DONE stay in the list, which is what
-;; keeps finished work reachable from a tags search.
-(defun my/org-todo-keywords-all ()
-  "Every TODO keyword in `org-todo-keywords', fast-access keys stripped.
-So \"WAIT(w@/!)\" yields \"WAIT\".  Handles the flat and (sequence ...) forms."
+;; round-trip.  Notes whose tasks are all finished are left out, so they don't
+;; slow the agenda or pile up as buffers; `my/org-agenda-with-finished' (C-c n d)
+;; brings them back for a tags or text search over past work.
+(defvar my/org-agenda-include-finished nil
+  "Non-nil means roam notes whose tasks are all finished are agenda files too.
+Bound by `my/org-agenda-with-finished'; leave it nil otherwise.")
+
+(defvar my/org-agenda--keep-files nil
+  "Non-nil while an agenda view is refreshed, so its file list is kept.")
+
+(defun my/org-todo-keywords (&optional open-only)
+  "TODO keywords in `org-todo-keywords', fast-access keys stripped.
+So \"WAIT(w@/!)\" yields \"WAIT\".  With OPEN-ONLY, only the not-done
+keywords: those before \"|\", or all but the last if a sequence has none.
+Handles the flat and (sequence ...) forms."
   (let (keywords)
     (dolist (entry (if (stringp (car org-todo-keywords))
                        (list org-todo-keywords)   ; flat form is one sequence
                      org-todo-keywords))
-      (dolist (item (if (symbolp (car entry)) (cdr entry) entry))
-        (unless (equal item "|")
+      (let* ((items (if (symbolp (car entry)) (cdr entry) entry))
+             (items (cond ((not open-only) (remove "|" items))
+                          ((member "|" items) (seq-take-while
+                                               (lambda (i) (not (equal i "|")))
+                                               items))
+                          (t (butlast items)))))
+        (dolist (item items)
           (push (replace-regexp-in-string "(.+)\\'" "" item) keywords))))
     (delete-dups (nreverse keywords))))
 
-(defun my/org-roam-task-files ()
-  "Roam notes containing at least one task heading, done or not.
+(defun my/org-roam-task-files (&optional include-finished)
+  "Roam notes containing at least one open task heading.
+With INCLUDE-FINISHED, also notes whose tasks are all finished.
 Only ripgrep's stdout is read; its warnings go nowhere, so they can't be
 taken for file names.  Without ripgrep, warn and return nil so the agenda
 still opens with the base files."
@@ -472,18 +488,38 @@ still opens with the base files."
       ;; results, so the output is used whatever the status.
       (call-process "rg" nil '(t nil) nil
                     "-l" "--glob" "*.org" "-g" "!*sync-conflict*"
-                    (format "^\\*+ (%s) " (string-join (my/org-todo-keywords-all) "|"))
+                    (format "^\\*+ (%s) "
+                            (string-join (my/org-todo-keywords (not include-finished)) "|"))
                     (expand-file-name org-roam-directory))
       (split-string (buffer-string) "\n" t))))
 
 (defun my/org-agenda-files-update (&rest _)
-  "Recompute `org-agenda-files' before an agenda or tags search is built."
-  (setq org-agenda-files
-        (append my/org-agenda-base-files (my/org-roam-task-files))))
+  "Recompute `org-agenda-files' before an agenda or tags search is built.
+A refresh keeps the files the view was built with, so a view opened by
+`my/org-agenda-with-finished' still includes finished notes after `gr'."
+  (unless my/org-agenda--keep-files
+    (setq org-agenda-files
+          (append my/org-agenda-base-files
+                  (my/org-roam-task-files my/org-agenda-include-finished)))))
 
-(advice-add 'org-agenda     :before #'my/org-agenda-files-update)
-(advice-add 'org-todo-list  :before #'my/org-agenda-files-update)
-(advice-add 'org-tags-view  :before #'my/org-agenda-files-update)
+(defun my/org-agenda-keep-files-on-redo (orig &rest args)
+  "Run ORIG (`org-agenda-redo') with ARGS, keeping `org-agenda-files'."
+  (let ((my/org-agenda--keep-files t))
+    (apply orig args)))
+
+(defun my/org-agenda-with-finished ()
+  "Open the agenda dispatcher with finished roam notes included.
+For searching past work: tags (m), text search (s) and the rest also look
+in notes whose tasks are all DONE or ABANDONED."
+  (interactive)
+  (let ((my/org-agenda-include-finished t))
+    (call-interactively #'org-agenda)))
+(global-set-key (kbd "C-c n d") #'my/org-agenda-with-finished)
+
+(advice-add 'org-agenda      :before #'my/org-agenda-files-update)
+(advice-add 'org-todo-list   :before #'my/org-agenda-files-update)
+(advice-add 'org-tags-view   :before #'my/org-agenda-files-update)
+(advice-add 'org-agenda-redo :around #'my/org-agenda-keep-files-on-redo)
 
 ;;; WSL: hand URLs and files to their Windows default application
 ;; PowerShell rather than explorer.exe, which misreads some characters and
