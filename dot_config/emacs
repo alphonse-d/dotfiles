@@ -85,7 +85,10 @@
 
 ;;; Orderless: space-separated, any-order matching of completion candidates.
 (use-package orderless
+  ;; Clearing `completion-category-defaults' stops built-in per-category
+  ;; styles from overriding orderless, as its README recommends.
   :init (setq completion-styles '(orderless basic)
+              completion-category-defaults nil
               completion-category-overrides
               '((file (styles basic partial-completion)))))
 
