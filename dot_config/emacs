@@ -239,10 +239,6 @@ Time-grid lines have no file and get an empty string."
   (setq org-log-into-drawer t)          ; collect state-change notes in a :LOGBOOK: drawer
   (setq org-todo-keywords
         '((sequence "TODO(t)" "WAIT(w@/!)" "LEARN(l@)" "|" "DONE(d)" "ABANDONED(a@)")))
-  (setq org-todo-keyword-faces
-        '(("WAIT"      . (:foreground "#e0af68" :weight bold))
-          ("LEARN"     . (:foreground "#bb9af7" :weight bold))
-          ("ABANDONED" . (:foreground "#565f89" :weight bold :strike-through t))))
   (setq org-enforce-todo-dependencies t)
   (setq org-agenda-files (copy-sequence my/org-agenda-base-files))
   (setq org-agenda-window-setup 'current-window) ; agenda replaces current window
@@ -327,7 +323,15 @@ Time-grid lines have no file and get an empty string."
 
 ;;; Org-modern: clean styling for blocks (#+BEGIN_…), headline stars, TODOs, etc.
 (use-package org-modern
+  ;; Keyword colours live in `org-modern-todo-faces', not `org-todo-keyword-faces':
+  ;; org-modern draws keywords in Org buffers and the agenda and ignores the
+  ;; latter.  A background keeps them as filled labels like TODO/DONE; the dark
+  ;; text is the doom-tokyo-night background.
   :custom ((org-modern-todo t)
+           (org-modern-todo-faces
+            '(("WAIT"      :background "#e0af68" :foreground "#1a1b26" :weight bold)
+              ("LEARN"     :background "#bb9af7" :foreground "#1a1b26" :weight bold)
+              ("ABANDONED" :background "#565f89" :foreground "#1a1b26" :strike-through t)))
            (org-modern-table nil)
            (org-modern-variable-pitch nil)
            (org-modern-block-fringe nil)
