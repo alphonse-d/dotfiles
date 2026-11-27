@@ -153,6 +153,9 @@ window_rules:
         window_class: { regex: 'RCLIENT' }
       - window_process: { equals: 'League of Legends' }
         window_class: { regex: 'RiotWindowClass' }
+      # WSLg (Linux GUI apps, e.g. WSL Emacs) run as msrdc.exe RAIL windows;
+      # GlazeWM resizing/cloaking them freezes their rendering.
+      - window_process: { equals: 'msrdc' }
 
   # Custom Rules
     #Rules for Outlook
@@ -164,7 +167,7 @@ window_rules:
   - commands: ['set-fullscreen']
     match:
       - window_process: { equals: 'OUTLOOK' }
-        window_title: { regex: '\(HTML\)|Meeting|Appointment' }
+        # window_title: { regex: '\(HTML\)|Meeting|Appointment|WebView2' }
         #window_title: { regex: '^(?!.*Outlook).*' }
         #window_title: { regex: '.*' }
         
