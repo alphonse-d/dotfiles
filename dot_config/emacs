@@ -94,6 +94,39 @@
   :ensure nil
   :bind (("C-x C-b" . ibuffer)))
 
+;;; Tree-sitter: YAML, Python and Bash
+;; Uses the built-in treesit and *-ts-mode major modes.  Grammars are pinned
+;; because a grammar release can rename the nodes a mode's font-lock queries
+;; match, silently breaking highlighting, and because each machine only builds
+;; a grammar once.  Bash/Python are the releases Emacs 29's modes expect and
+;; still work on 30.2.  YAML moved from the unmaintained ikatyang repo to
+;; tree-sitter-grammars; v0.7.2 highlights identically on 30.2.  Re-test the
+;; pins when upgrading Emacs.  A changed pin only applies to a machine after
+;; its existing grammar in ~/.emacs.d/tree-sitter/ is deleted (see below).
+(use-package treesit
+  :ensure nil
+  :when (treesit-available-p)
+  :init
+  (setq treesit-language-source-alist
+        '((bash   "https://github.com/tree-sitter/tree-sitter-bash"   "v0.20.5")
+          (python "https://github.com/tree-sitter/tree-sitter-python" "v0.20.4")
+          (yaml   "https://github.com/tree-sitter-grammars/tree-sitter-yaml" "v0.7.2")))
+  ;; Build any missing grammar into ~/.emacs.d/tree-sitter/ (needs git and cc).
+  ;; Runs once per machine; a failure (e.g. offline) is reported, not fatal, and
+  ;; the remaps below are skipped so the classic modes are used instead.
+  (dolist (lang (mapcar #'car treesit-language-source-alist))
+    (unless (treesit-language-available-p lang)
+      (with-demoted-errors "Tree-sitter grammar install failed: %S"
+        (treesit-install-language-grammar lang))))
+  (when (treesit-language-available-p 'python)
+    (add-to-list 'major-mode-remap-alist '(python-mode . python-ts-mode)))
+  ;; bash-ts-mode hands non-bash/sh scripts (zsh, csh, ...) back to sh-mode.
+  (when (treesit-language-available-p 'bash)
+    (add-to-list 'major-mode-remap-alist '(sh-mode . bash-ts-mode)))
+  ;; Emacs ships no classic YAML mode to remap, so map the extensions directly.
+  (when (treesit-language-available-p 'yaml)
+    (add-to-list 'auto-mode-alist '("\\.ya?ml\\'" . yaml-ts-mode))))
+
 ;;; Org mode: recommended global keybindings + focused agenda file list.
 ;; Offer every agenda tag when completing, not just the current buffer's.
 (setq org-complete-tags-always-offer-all-agenda-tags t)
