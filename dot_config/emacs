@@ -211,7 +211,7 @@ Everything up to the first \"-\" (the roam ID, e.g. \"20261024170742-\") is
 dropped and the rest cut to 11 characters, so with its colon it fills the
 12-wide column.  Names without a \"-\" (todo, inbox) are kept whole.
 Time-grid lines have no file and get an empty string."
-  (if-let ((file (buffer-file-name (buffer-base-buffer))))
+  (if-let* ((file (buffer-file-name (buffer-base-buffer))))
       (concat (truncate-string-to-width
                (replace-regexp-in-string "\\`[^-]*-" "" (file-name-base file))
                11)
@@ -489,7 +489,7 @@ TARGET is a URL or a Windows-style path."
 
 (defun my/wsl-open-file (path &optional _link)
   "Open PATH with its Windows default application, as double-clicking would.
-PATH is translated to a Windows path first." 
+PATH is translated to a Windows path first."
   (my/wsl-start-process
    (string-trim
     (shell-command-to-string
