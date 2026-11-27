@@ -5,9 +5,6 @@
 ;;; Package setup
 (require 'package)
 (add-to-list 'package-archives '("melpa" . "https://melpa.org/packages/") t)
-;; Allow upgrading built-in packages (e.g. transient/seq) from ELPA. Needed for
-;; Magit, which requires a newer transient than Emacs 29 bundles.
-(setq package-install-upgrade-built-in t)
 
 ;; Refresh-on-miss: MELPA only keeps the latest build of each package, so a
 ;; cached archive index gradually points at tarballs that have been rotated
@@ -39,14 +36,9 @@
   (add-hook hook #'display-line-numbers-mode)
   (add-hook hook #'visual-line-mode))
 
-;;; use-package bootstrap
+;;; use-package (built in since Emacs 29)
 ;; Everything below this point relies on `use-package-always-ensure', so no
 ;; `use-package' form belongs above it.
-(unless (package-installed-p 'use-package)
-  (package-refresh-contents)
-  (package-install 'use-package))
-
-;; Start package installations
 (require 'use-package)
 (setq use-package-always-ensure t)
 
