@@ -453,14 +453,22 @@ So \"WAIT(w@/!)\" yields \"WAIT\".  Handles the flat and (sequence ...) forms."
     (delete-dups (nreverse keywords))))
 
 (defun my/org-roam-task-files ()
-  "Roam notes containing at least one task heading, done or not."
-  (split-string
-   (shell-command-to-string
-    (format "rg -l --glob '*.org' -g '!*sync-conflict*' %s %s"
-            (shell-quote-argument
-             (format "^\\*+ (%s) " (string-join (my/org-todo-keywords-all) "|")))
-            (shell-quote-argument (expand-file-name org-roam-directory))))
-   "\n" t))
+  "Roam notes containing at least one task heading, done or not.
+Only ripgrep's stdout is read; its warnings go nowhere, so they can't be
+taken for file names.  Without ripgrep, warn and return nil so the agenda
+still opens with the base files."
+  (if (not (executable-find "rg"))
+      (progn (display-warning 'my/org-agenda
+                              "ripgrep (rg) not found; roam task notes left out of the agenda")
+             nil)
+    (with-temp-buffer
+      ;; Exit status 1 just means no matches; 2 can still come with partial
+      ;; results, so the output is used whatever the status.
+      (call-process "rg" nil '(t nil) nil
+                    "-l" "--glob" "*.org" "-g" "!*sync-conflict*"
+                    (format "^\\*+ (%s) " (string-join (my/org-todo-keywords-all) "|"))
+                    (expand-file-name org-roam-directory))
+      (split-string (buffer-string) "\n" t))))
 
 (defun my/org-agenda-files-update (&rest _)
   "Recompute `org-agenda-files' before an agenda or tags search is built."
