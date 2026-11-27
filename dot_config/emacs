@@ -68,6 +68,11 @@
   :ensure nil
   :init (savehist-mode 1))
 
+;;; Recentf: remember recently opened files (listed by `consult-buffer')
+(use-package recentf
+  :ensure nil
+  :init (recentf-mode 1))
+
 ;;; Marginalia - descriptions
 (use-package marginalia
   :config
@@ -223,7 +228,9 @@ Time-grid lines have no file and get an empty string."
   :bind (("C-c a" . my/org-agenda-daily)
          ("C-c A" . org-agenda)
          ("C-c c" . org-capture)
-         ("C-c l" . org-store-link))
+         ("C-c l" . org-store-link)
+         :map org-mode-map
+         ("M-g o" . consult-org-heading)) ; Org-aware version of the global M-g o
   :config
   (require 'org-tempo)
   (setq org-hide-emphasis-markers t)
@@ -366,8 +373,14 @@ Time-grid lines have no file and get an empty string."
          ("C-c n l" . org-roam-buffer-toggle)))
 
 ;;; Consult: enhanced search/navigation commands.
+;; Remapping `yank-pop' changes M-y in insert state only; normal state keeps
+;; Evil's paste-pop, which Evil binds over it.
 (use-package consult
-  :defer t)
+  :bind (("C-x b"          . consult-buffer)
+         ("M-s l"          . consult-line)
+         ("M-g i"          . consult-imenu)
+         ("M-g o"          . consult-outline)
+         ([remap yank-pop] . consult-yank-pop)))
 
 ;;; RSS reader
 (use-package elfeed
