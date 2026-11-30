@@ -236,6 +236,10 @@ Time-grid lines have no file and get an empty string."
   (setq org-hide-emphasis-markers t)
   (setq org-startup-indented t)         ; virtual per-level indentation (org-indent-mode)
   (setq org-startup-with-inline-images t) ; show image links as images on open
+  ;; C-c l: use id: links when the entry or file already has an ID (roam
+  ;; notes), as id:FILE-ID::*Heading; otherwise file: links.  Never adds IDs.
+  (setq org-id-link-to-org-use-id 'use-existing
+        org-id-link-consider-parent-id t)
   (setq org-log-done 'time)
   (setq org-log-into-drawer t)          ; collect state-change notes in a :LOGBOOK: drawer
   (setq org-todo-keywords
