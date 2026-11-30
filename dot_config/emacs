@@ -432,6 +432,18 @@ The image is named note-heading-NAME; the heading and NAME are left out when abs
   (load-theme 'doom-tokyo-night t)
   (doom-themes-org-config))
 
+;;; Font: JetBrains Mono in graphical frames
+;; A terminal Emacs (emacs -nw) uses the terminal's font, so this only applies
+;; to graphical frames.  WSLg apps use fonts installed in Linux, not Windows:
+;;   sudo apt install fonts-jetbrains-mono
+;; :height is in 1/10 pt, so 110 is 11 pt.
+(when (display-graphic-p)
+  (if (find-font (font-spec :family "JetBrains Mono"))
+      (set-face-attribute 'default nil :family "JetBrains Mono" :height 110)
+    (display-warning 'my/font
+                     "JetBrains Mono not installed; using the default font.
+Install: sudo apt install fonts-jetbrains-mono")))
+
 ;;; Helpers and custom commands
 
 ;;;; Org: EMC2 TRACK links — type e.g. QAN.1235123 then space to expand
