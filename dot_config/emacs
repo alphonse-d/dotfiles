@@ -352,7 +352,28 @@ Time-grid lines have no file and get an empty string."
   :after org
   :config
   (add-to-list 'org-babel-default-header-args:mermaid '(:mkdirp . "yes")) ; create :file's dir
-  (add-hook 'org-babel-after-execute-hook #'org-redisplay-inline-images))
+  (add-hook 'org-babel-after-execute-hook #'org-redisplay-inline-images)
+
+  (defun my/slug (s)
+    "Lowercase S and turn anything that isn't a letter or digit into dashes."
+    (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" (downcase s)) "-+" "-+"))
+
+  (defun my/org-insert-mermaid (name)
+    "Insert a Mermaid block whose image goes in org-roam's diagrams/ folder.
+The image is named note-heading-NAME; the heading and NAME are left out when absent."
+    (interactive "sDiagram name (optional): ")
+    (let* ((parts (list (file-name-base (or buffer-file-name (buffer-name)))
+                        (unless (org-before-first-heading-p)
+                          (my/slug (org-get-heading t t t t)))
+                        (unless (string-empty-p name) (my/slug name))))
+           (file (file-relative-name
+                  (expand-file-name
+                   (format "diagrams/%s.png" (string-join (delq nil parts) "-"))
+                   org-roam-directory)
+                  (and buffer-file-name (file-name-directory buffer-file-name)))))
+      (insert (format "#+begin_src mermaid :file %s\n\n#+end_src\n" file))
+      (forward-line -2)))
+  (define-key org-mode-map (kbd "C-c n m") #'my/org-insert-mermaid))
 
 ;;; Org-roam: note library, kept separate from the agenda files above.
 (use-package org-roam
