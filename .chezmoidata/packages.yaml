@@ -1,11 +1,28 @@
 packages:
   system:
+    # Same package name on every distro: install with apt on Ubuntu, dnf on Fedora.
+    common:
+      - ripgrep
+      - npm
+      - cargo
+
+    # Only where the name differs, or the package is only wanted on that distro.
     ubuntu:
       - fonts-jetbrains-mono
 
     fedora:
       - jetbrains-mono-fonts
+      # build dependencies for wlr-which-key (see cargo below)
+      - glib2-devel
+      - cairo-devel
+      - cairo-gobject-devel
+      - pango-devel
+      - libxkbcommon-devel
   npm:
     - name: "@mermaid-js/mermaid-cli"
       version: "12"
       command: mmdc
+  cargo:
+    - name: wlr-which-key
+      command: wlr-which-key
+      os: fedora   # needs the -devel packages above; only used on the Sway laptop
