@@ -9,9 +9,11 @@ packages:
     # Only where the name differs, or the package is only wanted on that distro.
     ubuntu:
       - fonts-jetbrains-mono
+      - emacs-pgtk   # the GUI build in use under WSLg; plain "emacs" would pick emacs-gtk (X11)
 
     fedora:
       - jetbrains-mono-fonts
+      - emacs        # GUI build; should be the Wayland (pgtk) one on recent Fedora
       # build dependencies for wlr-which-key (see cargo below)
       - glib2-devel
       - cairo-devel
