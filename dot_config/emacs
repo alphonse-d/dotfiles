@@ -264,10 +264,6 @@ Time-grid lines have no file and get an empty string."
                        '(or (my/org-agenda-skip-unless-priority-a)
                             (org-agenda-skip-entry-if 'scheduled 'deadline
                                                       'todo '("WAIT"))))))
-            (todo "WAIT"
-                  ((org-agenda-overriding-header "\nWaiting on")
-                   (org-agenda-prefix-format
-                    '((todo . " %i %-12(my/org-agenda-category)%-17(my/org-agenda-relative-date)")))))
             (agenda ""
                     ((org-agenda-overriding-header "\nOverdue scheduled tasks")
                      (org-agenda-span 1)
@@ -286,12 +282,16 @@ Time-grid lines have no file and get an empty string."
                      (org-agenda-sort-notime-is-late nil) ; untimed tasks above the calendar
                      (org-agenda-format-date "%A %-e %B %Y")))
             (agenda ""
-                    ((org-agenda-overriding-header "\nNext three days")
+                    ((org-agenda-overriding-header "\nTomorrow")
                      (org-agenda-start-day "+1d")
-                     (org-agenda-span 3)
+                     (org-agenda-span 1)
                      (org-agenda-start-on-weekday nil)
                      (org-deadline-warning-days 0)
                      (org-agenda-sort-notime-is-late nil))) ; untimed tasks above the calendar
+            (todo "WAIT"
+                  ((org-agenda-overriding-header "\nWaiting on")
+                   (org-agenda-prefix-format
+                    '((todo . " %i %-12(my/org-agenda-category)%-17(my/org-agenda-relative-date)")))))
             (agenda ""
                     ((org-agenda-overriding-header "\nUpcoming deadlines (+14d)")
                      (org-agenda-start-day "+4d") ; continues after the three-day block
