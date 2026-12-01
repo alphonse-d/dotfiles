@@ -1,0 +1,11 @@
+packages:
+  system:
+    ubuntu:
+      - fonts-jetbrains-mono
+
+    fedora:
+      - jetbrains-mono-fonts
+  npm:
+    - name: "@mermaid-js/mermaid-cli"
+      version: "12"
+      command: mmdc
