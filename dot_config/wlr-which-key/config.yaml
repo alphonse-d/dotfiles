@@ -1,0 +1,7 @@
+anchor: center
+inhibit_compositor_keyboard_shortcuts: true
+
+menu:
+  - key: e
+    desc: Emacs
+    cmd: swaymsg '[app_id="emacs"] focus' || emacs

@@ -64,6 +64,7 @@ exec swayidle -w \
 #
 # Custom:
     bindsym $mod+Ctrl+l exec swaylock
+    bindsym F12 exec ~/.cargo/bin/wlr-which-key
 # Basics:
 #
     # Start a terminal
