@@ -4,5 +4,12 @@
 AppData/**
 {{- end }}
 
+{{- if eq .chezmoi.os "windows" }}
+# ---- Linux only ----
+.config/**
+.emacs
+.tmux/**
+{{- end }}
+
 # Neovim generated files
 .config/nvim/lazy-lock.json
