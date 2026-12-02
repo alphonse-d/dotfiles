@@ -5,3 +5,6 @@ menu:
   - key: e
     desc: Emacs
     cmd: swaymsg '[app_id="emacs"] focus' || emacs
+  - key: p
+    desc: ProtonPass
+    cmd: swaymsg '[app_id="Proton Pass"] focus' || proton-pass
