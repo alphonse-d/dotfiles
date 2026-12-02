@@ -8,6 +8,7 @@
 
 ; Keys every menu handles itself; entries can't use them. The menu engine needs these before the menu is built.
 copyKey := "y"
+localAppData := EnvGet("LOCALAPPDATA")
 reservedKeys := Map(
     copyKey, "copy links instead of opening them",
     "{Esc}", "close the menu",
@@ -24,6 +25,7 @@ menuHook := 0  ; the InputHook a menu is waiting on, or 0 when no menu is open
 launcherMenu := MenuMap(
     "e", ["Emacs", WslgApp("emacs", "emacs")],
     "m", ["Outlook",   () => FocusOrRun("olk.exe")],
+    "p", ["ProtonPass", () => Run('"' localAppData '\ProtonPass\ProtonPass.exe"')],
 )
 
 F12::RunPrefixMenu(launcherMenu)
