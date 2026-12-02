@@ -2,11 +2,19 @@
 # ---- Windows only ----
 .glzr/**
 AppData/**
+.config/yasb/**
 {{- end }}
 
 {{- if eq .chezmoi.os "windows" }}
 # ---- Linux only ----
-.config/**
+.config/backup/**
+.config/kitty/**
+.config/mako/**
+.config/niri/**
+.config/nvim/**
+.config/sway/**
+.config/waybar/**
+.config/wlr-which-key/**
 .emacs
 .tmux/**
 {{- end }}
