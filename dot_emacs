@@ -375,7 +375,7 @@ The image is named note-heading-NAME; the heading and NAME are left out when abs
                    (format "diagrams/%s.png" (string-join (delq nil parts) "-"))
                    org-roam-directory)
                   (and buffer-file-name (file-name-directory buffer-file-name)))))
-      (insert (format "#+begin_src mermaid :file %s :scale 3\n\n#+end_src" file))
+      (insert (format "#+begin_src mermaid :file %s :scale 2\n\n#+end_src" file))
       (forward-line -2)))
   (define-key org-mode-map (kbd "C-c n m") #'my/org-insert-mermaid))
 
