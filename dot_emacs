@@ -237,6 +237,8 @@ Time-grid lines have no file and get an empty string."
   (setq org-startup-indented t)         ; virtual per-level indentation (org-indent-mode)
   (setq org-startup-with-inline-images t) ; show image links as images on open
   (setq org-image-max-width 0.90)       ; cap inline images at 90% of window (default caps at fill-column)
+  (setq org-startup-folded 'showall)    ; default "showeverything" skips initial VISIBILITY pass
+  (setq org-hide-block-startup t)       ; fold #+begin_ blocks on open
   ;; C-c l: use id: links when the entry or file already has an ID (roam
   ;; notes), as id:FILE-ID::*Heading; otherwise file: links.  Never adds IDs.
   (setq org-id-link-to-org-use-id 'use-existing
