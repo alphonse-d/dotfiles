@@ -23,7 +23,7 @@ menuHook := 0  ; the InputHook a menu is waiting on, or 0 when no menu is open
 ;     "t", ["Terminal", () => FocusOrRun("WindowsTerminal.exe", "wt.exe")],
 ;     "w", ["Wiki",     Link("https://wiki.epic.com/")],
 launcherMenu := MenuMap(
-    "e", ["Emacs", WslgApp("emacs", "emacs")],
+    "e", ["Emacs", WslgApp("emacs --geometry=160x40", "emacs")],
     "m", ["Outlook",   () => FocusOrRun("olk.exe")],
     "p", ["ProtonPass", () => Run('"' localAppData '\ProtonPass\ProtonPass.exe"')],
 )
