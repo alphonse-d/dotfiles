@@ -33,10 +33,16 @@ JQ_STRIP='def strip_ours($re):
 #   returns 0 = written, 1 = unchanged (and <new> is deleted either way).
 #   An existing target is copied to <target>.bak-<timestamp> first, then overwritten
 #   in place with cat so it keeps its permissions. A missing target is just created.
+#   Exits the script if the backup or the write fails.
 replace_file() {
+  local note="nothing was changed"
   if [ -f "$1" ] && cmp -s "$1" "$2"; then rm -f "$2"; return 1; fi
-  if [ -f "$1" ]; then cp -p "$1" "$1.bak-$STAMP"; say "  backup: $1.bak-$STAMP"; fi
-  cat "$2" > "$1" || { rm -f "$2"; die "could not write $1 (backup: $1.bak-$STAMP)"; }
+  if [ -f "$1" ]; then
+    cp -p "$1" "$1.bak-$STAMP" || { rm -f "$2"; die "could not back up $1 (nothing was changed)"; }
+    say "  backup: $1.bak-$STAMP"
+    note="if it was damaged, restore from $1.bak-$STAMP"
+  fi
+  cat "$2" > "$1" || { rm -f "$2"; die "could not write $1 ($note)"; }
   rm -f "$2"
 }
 
