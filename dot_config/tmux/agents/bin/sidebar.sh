@@ -27,6 +27,51 @@ C_DONE=$(theme_color thm_yellow  '#ffc777')
 C_WORK=$(theme_color thm_blue    '#82aaff')
 C_IDLE=$(theme_color thm_black4  '#444a73')
 C_HEAD=$(theme_color thm_magenta '#c099ff')
+C_GREEN=$(theme_color thm_green  '#c3e88d')
+C_CYAN=$(theme_color thm_cyan    '#86e1fc')
+C_ORANGE=$(theme_color thm_orange '#ff9e64')
+E=$'\e' K=$'\e[K' NL=$'\n'   # escape, erase to end of line, newline
+
+# Activity logs written by hook.sh, one per pane. Keep in sync with hook.sh.
+sock=${TMUX%%,*}; sock=${sock##*/}
+ACT_DIR=/tmp/tmux-agents-$UID-${sock:-default}
+
+# wrap <text> <width> <max lines> [word|char] -> WRAPPED array. The last line ends in … if cut.
+wrap() {
+  local text=$1 w=$2 max=$3 mode=${4:-word} line
+  WRAPPED=()
+  (( w > 1 )) || return
+  while [ -n "$text" ] && (( ${#WRAPPED[@]} < max )); do
+    if (( ${#text} <= w )); then WRAPPED+=("$text"); break; fi
+    if (( ${#WRAPPED[@]} == max - 1 )); then WRAPPED+=("${text:0:w-1}…"); break; fi
+    line=${text:0:w}
+    # break before the word that would be cut, unless it is the only word on the line
+    if [[ $mode == word && ${text:w:1} != ' ' && $line == *' '* ]]; then line=${line% *}; fi
+    WRAPPED+=("$line")
+    text=${text:${#line}}; text=${text# }
+  done
+}
+
+# pad <text> <width> -> REPLY: text padded with spaces to width characters.
+# printf %-*s pads by bytes, which leaves lines with … or accents short.
+pad() {
+  local n=$(( $2 - ${#1} ))
+  printf -v REPLY '%s%*s' "$1" $(( n > 0 ? n : 0 )) ""
+}
+
+# tool_color <tool> -> REPLY: the activity color for a tool name.
+tool_color() {
+  case $1 in
+    Edit|MultiEdit|Write|NotebookEdit|apply_patch) REPLY=$C_DONE ;;
+    Bash|PowerShell|Monitor|shell|exec_command)    REPLY=$C_GREEN ;;
+    Read|Glob|Grep|LSP)                            REPLY=$C_WORK ;;
+    WebFetch|WebSearch)                            REPLY=$C_CYAN ;;
+    Agent|Task|Skill|*:*)                          REPLY=$C_HEAD ;;   # *:* = MCP server:tool
+    Task*|TodoWrite)                               REPLY=$C_ORANGE ;;
+    AskUserQuestion|EnterPlanMode|ExitPlanMode)    REPLY=$C_WAIT ;;
+    *)                                             REPLY=$DIM ;;
+  esac
+}
 
 # Setup problems shown under the header. Re-checked every 10s, not every frame.
 notices=() notices_at=-100
@@ -66,17 +111,33 @@ ago() {
 }
 
 load() {
-  ids=() rows=()
-  local line
-  while IFS= read -r line; do
-    ids+=("${line%%$'\t'*}")
-    rows+=("$line")
+  ids=() states=() timestamps=() locations=() titles=() directories=() messages=() agents=()
+  prompts=() prompt_srcs=()
+  # \x1f, not tab: tab is IFS whitespace, so read would collapse empty fields and shift the rest.
+  local sep=$'\x1f'
+  local format="#{pane_id}${sep}#{@agent_state}${sep}#{@agent_since}${sep}"
+  format+="#{session_name}:#{window_index}${sep}#{pane_title}${sep}"
+  format+="#{b:pane_current_path}${sep}#{@agent_msg}${sep}#{@agent_kind}${sep}"
+  format+="#{@agent_prompt}${sep}#{@agent_prompt_src}"
+
+  local pid state since loc title dir msg agent prompt psrc
+  while IFS="$sep" read -r pid state since loc title dir msg agent prompt psrc; do
+    ids+=("$pid")
+    states+=("$state")
+    timestamps+=("$since")
+    locations+=("$loc")
+    titles+=("$title")
+    directories+=("$dir")
+    messages+=("$msg")
+    agents+=("$agent")
+    prompts+=("$prompt")
+    prompt_srcs+=("$psrc")
   done < <(
-    tmux list-panes -a -F '#{pane_id}	#{@agent_state}	#{@agent_since}	#{session_name}:#{window_index}	#{pane_title}	#{b:pane_current_path}	#{@agent_msg}	#{@agent_kind}' 2>/dev/null |
-      awk -F'\t' '$2!="" {
-        p = ($2=="waiting")?0:($2=="done")?1:($2=="working")?2:3
-        print p "\t" $0 }' |
-      sort -t$'\t' -k1,1n -k4,4n | cut -f2-
+    tmux list-panes -a -F "$format" 2>/dev/null |
+      awk -F "$sep" -v sep="$sep" '$2 != "" {
+        p = ($2 == "waiting") ? 0 : ($2 == "done") ? 1 : ($2 == "working") ? 2 : 3
+        print p sep $0 }' |
+      sort -t "$sep" -k1,1n -k4,4n | cut -d "$sep" -f2-
   )
 }
 
@@ -94,35 +155,82 @@ jump() {
   tmux select-window -t "$target" \; select-pane -t "$target"
 }
 
+# activity_box <top line> <height> <cols> <pane index>: append the selected pane's
+# recent tool calls, newest first, to $out as a box filling lines top..top+height-1.
+activity_box() {
+  local top=$1 h=$2 cols=$3 idx=$4 iw=$(( $3 - 4 )) body=$(( $2 - 2 ))
+  local pid=${ids[idx]} title=" Activity ${locations[idx]} " fill="" bottom="" i
+  for ((i=0; i < cols - 3 - ${#title}; i++)); do fill+="─"; done
+  for ((i=0; i < cols - 2; i++)); do bottom+="─"; done
+
+  local rows=() entries=()
+  [ -f "$ACT_DIR/${pid#%}.log" ] && mapfile -t entries <"$ACT_DIR/${pid#%}.log"
+  for ((i=${#entries[@]} - 1; i >= 0 && ${#rows[@]} < body; i--)); do
+    local e=${entries[i]} ts tool label
+    ts=${e%%$'\x1f'*}; e=${e#*$'\x1f'}; tool=${e%%$'\x1f'*}; label=${e#*$'\x1f'}
+    [ "$label" = "$e" ] && label=""   # no label field
+    tool=${tool:0:iw-6}
+    tool_color "$tool"
+    rows+=("${DIM}${ts}${R}$(printf '%*s' $(( iw - ${#ts} - ${#tool} )) "")${REPLY}${tool}${R}")   # tool right-aligned
+    if [ -n "$label" ]; then
+      wrap "$label" $(( iw - 2 )) 2 char
+      local wl
+      for wl in "${WRAPPED[@]}"; do
+        (( ${#rows[@]} < body )) || break
+        pad "$wl" $(( iw - 2 ))
+        rows+=("${DIM}  ${REPLY}${R}")
+      done
+    fi
+  done
+  pad " no activity yet" "$iw"
+  (( ${#entries[@]} )) || rows+=("${DIM}${REPLY}${R}")
+
+  out+="${E}[${top};1H"
+  out+="${DIM}╭─${R}${C_HEAD}${B}${title}${R}${DIM}${fill}╮${R}${K}${NL}"
+  for ((i=0; i<body; i++)); do
+    pad "" "$iw"
+    local row=${rows[i]:-$REPLY}
+    out+="${DIM}│${R} ${row} ${DIM}│${R}${K}${NL}"
+  done
+  out+="${DIM}╰${bottom}╯${R}${K}${NL}"
+}
+
 render() {
-  local cols lines n=${#rows[@]} i=0 out="" sel_idx=0
+  local cols lines n=${#ids[@]} i=0 j out="" sel_idx=0
   cols=$(tput cols) lines=$(tput lines)
   local w=$((cols - 2)) rule=""
   for ((i=0; i<w; i++)); do rule+="─"; done
-  local nwait=0 ndone=0
-  for r in "${rows[@]}"; do
-    case $(cut -f2 <<<"$r") in waiting) ((nwait++));; done) ((ndone++));; esac
+  local nwait=0 ndone=0 s
+  for s in "${states[@]}"; do
+    case $s in waiting) ((nwait++));; done) ((ndone++));; esac
   done
 
   # keep the selection on the same pane; fall back to the top row
   for ((i=0; i<n; i++)); do [ "${ids[i]}" = "$sel_id" ] && sel_idx=$i; done
   sel_id=${ids[sel_idx]:-}
 
-  out+="\e[H${C_HEAD}${B} Agents${R} ${C_WAIT}${nwait} need you${R}${DIM} · ${R}${C_DONE}${ndone} done${R}\e[K\n"
-  out+="${DIM}${rule}${R}\e[K\n"
+  # The activity box takes the bottom 2/5 when there is an agent and room for it.
+  local act_h=0
+  (( n > 0 && lines >= 18 )) && act_h=$(( lines * 2 / 5 ))
+  local list_end=$(( lines - 1 - act_h ))   # last screen line the agent list may use
+
+  out+="${E}[H${C_HEAD}${B} Agents${R} ${C_WAIT}${nwait} need you${R}${DIM} · ${R}${C_DONE}${ndone} done${R}${K}${NL}"
+  out+="${DIM}${rule}${R}${K}${NL}"
 
   if (( n == 0 )); then
-    out+="${DIM} no agent sessions${R}\e[K\n"
+    out+="${DIM} no agent sessions${R}${K}${NL}"
   fi
 
   local used=2 note
   for note in "${notices[@]}"; do
-    out+="${C_DONE} ⚠ ${note:0:w-3}${R}\e[K\n"
+    out+="${C_DONE} ⚠ ${note:0:w-3}${R}${K}${NL}"
     ((used++))
   done
-  (( ${#notices[@]} )) && { out+="\e[K\n"; ((used++)); }
-  for ((i=0; i<n && used+3<=lines; i++)); do
-    IFS=$'\t' read -r pid state since loc title dir msg agent <<<"${rows[i]}"
+  (( ${#notices[@]} )) && { out+="${K}${NL}"; ((used++)); }
+  for ((i=0; i<n; i++)); do
+    local state=${states[i]} since=${timestamps[i]} loc=${locations[i]}
+    local title=${titles[i]} dir=${directories[i]} msg=${messages[i]} agent=${agents[i]}
+    local prompt=${prompts[i]} psrc=${prompt_srcs[i]}
     local color label
     case $state in
       waiting) color=$C_WAIT label="needs you" ;;
@@ -135,20 +243,40 @@ render() {
     local num=" " hl=""
     (( i < 9 )) && num=$((i+1))
     (( i == sel_idx )) && hl=$REV
-    local l1 l2
-    local tag=""; [ "$agent" = codex ] && tag="[cx] "
-    l1=$(printf '%s %s %s%s' "$num" "$loc" "$tag" "${title:-$dir}")
+    local l1 l2 tag
+    case $agent in codex) tag="Codex" ;; *) tag="Claude" ;; esac   # hook.sh defaults kind to claude
+    l1=$(printf '%s %s %s' "$num" "$loc" "${title:-$dir}")
     l2=$(printf '   %s · %s' "$label" "$(ago "$since")")
     [ "$state" = waiting ] && [ -n "$msg" ] && l2+=" · $msg"
     l1=${l1:0:w-2}
-    out+="${hl}${color}●${R}${hl}${B} $(printf '%-*s' $((w-2)) "$l1")${R}\e[K\n"
-    out+="${color}${l2:0:w}${R}\e[K\n"
-    out+="\e[K\n"
-    ((used+=3))
+
+    local row=()
+    pad "$l1" $((w-2))
+    row+=("${hl}${color}●${R}${hl}${B} ${REPLY}${R}")
+    row+=("${color}${l2:0:w}${R}")
+    row+=("${DIM}   ${tag}${R}")
+    # Last prompt, or the agent's reply (▷) once it stops: up to 3 wrapped lines.
+    if [ -n "$prompt" ]; then
+      wrap "$prompt" $((w-3)) 3
+      for ((j=0; j<${#WRAPPED[@]}; j++)); do
+        if [ "$psrc" = response ] && (( j == 0 )); then
+          row+=(" ${C_HEAD}${B}▷${R} ${WRAPPED[j]}")
+        else
+          row+=("   ${WRAPPED[j]}")
+        fi
+      done
+    fi
+
+    (( used + ${#row[@]} <= list_end )) || break
+    for l in "${row[@]}"; do out+="${l}${K}${NL}"; done
+    ((used += ${#row[@]}))
+    (( used < list_end )) && { out+="${K}${NL}"; ((used++)); }   # gap between rows
   done
-  out+="\e[J"
-  out+="\e[$((lines));1H${DIM} ⏎ jump  n next  q close${R}\e[K"
-  printf '%b' "$out"
+  (( i < n && used < list_end )) && out+="${DIM}   +$(( n - i )) more${R}${K}${NL}"
+  out+="${E}[J"
+  (( act_h )) && activity_box $(( lines - act_h )) "$act_h" "$cols" "$sel_idx"
+  out+="${E}[$((lines));1H${DIM} ⏎ jump  n next  q close${R}${K}"
+  printf '%s' "$out"
   SEL_IDX=$sel_idx
 }
 
@@ -175,8 +303,8 @@ while :; do
     k) move -1 ;;
     ""|$'\n') jump "$sel_id" ;;   # Enter
     [1-9]) jump "${ids[key-1]}" ;;
-    n) for i in "${!rows[@]}"; do
-         [[ $(cut -f2 <<<"${rows[i]}") == waiting || $(cut -f2 <<<"${rows[i]}") == done ]] && { jump "${ids[i]}"; break; }
+    n) for i in "${!states[@]}"; do
+         [[ ${states[i]} == waiting || ${states[i]} == done ]] && { jump "${ids[i]}"; break; }
        done ;;
     ESC|$'\t') tmux last-pane 2>/dev/null || tmux select-pane -R ;;
     q) exit 0 ;;

@@ -7,8 +7,11 @@ all tmux sessions, sorted by who needs you.
 
 ```
 agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
-(Claude/Codex)   bin/        @agent_state/_since/    bin/, redraws every 1s
-                             _msg/_kind
+(Claude/Codex)   bin/   │    @agent_state/_since/    bin/, redraws every 1s
+                        │    _msg/_kind/_prompt/        ▲
+                        │    _prompt_src                │
+                        └──► activity log ──────────────┘
+                             /tmp/tmux-agents-<uid>-<socket>/<pane>.log
 ```
 
 1. Each agent runs `bin/hook.sh <Event> <agent>` on its lifecycle events.
@@ -23,6 +26,14 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 | `done`     | your turn | `Stop`; Codex `Interrupt`                                                  |
 | `working`  | working   | `UserPromptSubmit`, `PostToolUse`                                          |
 | `idle`     | idle      | `SessionStart`                                                             |
+
+Each row also shows your last prompt, or the start of the agent's reply
+(`▷`) once it stops: the `prompt` field of `UserPromptSubmit` and the
+`last_assistant_message` field of `Stop`. Under the list, the **Activity** box
+shows the selected pane's recent tool calls, newest first. `PostToolUse`
+appends one line per call to that pane's log, which keeps the newest ~100.
+A new session or `/clear` starts both fresh; `SessionEnd` removes them.
+Activity needs `jq`.
 
 ## Layout
 
