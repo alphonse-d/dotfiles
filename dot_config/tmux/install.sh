@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Set up tmux from this folder on a new machine. Safe to rerun.
 #   1. link ~/.config/tmux -> this folder (tmux 3.1+ reads ~/.config/tmux/tmux.conf)
+#   2. install the agent sidebar hooks (agents/install.sh)
 set -eu
 
 SRC=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
@@ -24,3 +25,5 @@ fi
 if [ -e ~/.tmux.conf ]; then
   echo "warning: ~/.tmux.conf exists and takes precedence over $DEST/tmux.conf" >&2
 fi
+
+bash "$SRC/agents/install.sh"
