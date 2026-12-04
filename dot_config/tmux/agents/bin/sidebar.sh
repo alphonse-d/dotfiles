@@ -144,13 +144,14 @@ load() {
 jump() {
   local target=$1
   [ -n "$target" ] || return
-  local here there
+  local here there width
   here=$(tmux display -p -t "$SELF" '#{session_id}:#{window_id}')
   there=$(tmux display -p -t "$target" '#{session_id}:#{window_id}')
   tmux switch-client -t "$target" 2>/dev/null
   if [ "$here" != "$there" ]; then
     # Carry the sidebar along so it stays open in the window you land in.
-    tmux join-pane -d -hbf -l 32 -s "$SELF" -t "$target"
+    width=$(tmux show -gv @agent_sidebar_width 2>/dev/null); width=${width:-64}   # set in tmux.conf
+    tmux join-pane -d -hbf -l "$width" -s "$SELF" -t "$target"
   fi
   tmux select-window -t "$target" \; select-pane -t "$target"
 }
