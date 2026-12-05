@@ -1,6 +1,7 @@
 {
   "title": {
     "type": "command",
-    "command": "bash ~/.config/tmux/agents/bin/agy-title.sh"
+    "command": "bash ~/.config/tmux/agents/bin/agy-title.sh",
+    "enabled": true
   }
 }
