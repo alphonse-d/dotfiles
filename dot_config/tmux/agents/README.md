@@ -41,7 +41,9 @@ Each row also shows your last prompt, or the start of the agent's reply
 shows the selected pane's recent tool calls, newest first. `PostToolUse`
 appends one line per call to that pane's log, which keeps the newest ~100.
 A new session or `/clear` starts both fresh; `SessionEnd` removes them.
-Activity needs `jq`.
+Without `jq`, `hook.sh` falls back to extracting simple string fields with
+`grep`, `head`, and `sed`. Activity logging requires `jq`, so tool calls won't
+appear in the Activity box without it.
 
 ## Layout
 
