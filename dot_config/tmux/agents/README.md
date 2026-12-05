@@ -1,14 +1,14 @@
 # tmux agent sidebar
 
-A left sidebar (`prefix + e`) listing Claude Code and Codex agent panes across
+A left sidebar (`prefix + e`) listing Claude Code, Codex, and Antigravity (`agy`) agent panes across
 all tmux sessions, sorted by who needs you.
 
 ## How it fits together
 
 ```
 agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
-(Claude/Codex)   bin/   │    @agent_state/_since/    bin/, redraws every 1s
-                        │    _msg/_kind/_prompt/        ▲
+(Claude/Codex/   bin/   │    @agent_state/_since/    bin/, redraws every 1s
+ agy)                   │    _msg/_kind/_prompt/        ▲
                         │    _prompt_src                │
                         └──► activity log ──────────────┘
                              /tmp/tmux-agents-<uid>-<socket>/<pane>.log
@@ -16,7 +16,8 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 
 1. Each agent runs `bin/hook.sh <Event> <agent>` on its lifecycle events.
 2. `hook.sh` stores the state on the agent's own tmux pane (`$TMUX_PANE`).
-   It prints nothing, because hook stdout can be added to the model's context.
+   It prints nothing for Claude/Codex (hook stdout can be added to the model's context)
+   and outputs `{}` (or `{"decision":"allow"}` on `Stop`) for `agy`.
 3. `bin/sidebar.sh` lists every pane that has a state. Colors come from
    `../conf/colors.conf`. `bin/toggle.sh` opens, closes, or moves the one sidebar.
 
@@ -24,7 +25,7 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 |------------|-----------|----------------------------------------------------------------------------|
 | `waiting`  | needs you | Claude `Notification`, `PreToolUse` (questions/plan); Codex `PermissionRequest` |
 | `done`     | your turn | `Stop`; Codex `Interrupt`                                                  |
-| `working`  | working   | `UserPromptSubmit`, `PostToolUse`                                          |
+| `working`  | working   | `UserPromptSubmit`, `PostToolUse`; `agy` `PreInvocation`                   |
 | `idle`     | idle      | `SessionStart`                                                             |
 
 Claude rows show the topic from Claude's glyph-prefixed pane title: the sidebar
@@ -35,10 +36,17 @@ Codex rows show the full tmux pane title supplied by Codex, falling back to the
 pane's current directory when no title is available. To show only the Codex
 session title, configure `/title` to use the `thread-title` item.
 
-Each row also shows your last prompt, or the start of the agent's reply
-(`▷`) once it stops: the `prompt` field of `UserPromptSubmit` and the
-`last_assistant_message` field of `Stop`. Under the list, the **Activity** box
-shows the selected pane's recent tool calls, newest first. `PostToolUse`
+Antigravity (`agy`) rows show the conversation title supplied via `agy`'s
+`title` setting (`bin/agy-title.sh` -> `@agent_title`), falling back to the
+pane's current directory until a title is generated. Since `agy` does not
+yet have a `SessionEnd` hook, exiting `agy` back to a shell leaves the pane in
+the sidebar until the pane itself is closed.
+
+Each row also shows your last prompt (`prompt` or `lastUserInput` for `agy`), or
+the start of the agent's reply (`▷`) once it stops (`last_assistant_message` for
+Claude/Codex, or the latest `PLANNER_RESPONSE` in `transcriptPath` for `agy`
+when `jq` is available).
+Under the list, the **Activity** box shows the selected pane's recent tool calls, newest first. `PostToolUse`
 appends one line per call to that pane's log, which keeps the newest ~100.
 A new session or `/clear` starts both fresh; `SessionEnd` removes them.
 Without `jq`, `hook.sh` falls back to extracting simple string fields with
@@ -49,10 +57,12 @@ appear in the Activity box without it.
 
 | Path | What |
 |---|---|
-| `bin/` | `hook.sh`, `sidebar.sh`, `toggle.sh` |
+| `bin/` | `hook.sh`, `agy-title.sh`, `sidebar.sh`, `toggle.sh` |
 | `claude/hooks.json` | Claude Code hook entries, merged into `~/.claude/settings.json` |
 | `codex/hooks.json` | Codex hook entries, merged into `~/.codex/hooks.json` |
-| `install.sh` | installs both; safe to rerun |
+| `agy/hooks.json` | Antigravity (`agy`) hook entries, merged into `~/.gemini/config/hooks.json` |
+| `agy/settings.json` | Antigravity (`agy`) `title` command, merged into `~/.gemini/antigravity-cli/settings.json` |
+| `install.sh` | installs all of the above; safe to rerun |
 
 Hook commands call `~/.config/tmux/agents/bin/hook.sh` by absolute path, so
 edits to the scripts take effect without reinstalling. Edits to a hooks file need `install.sh` to run again, and Codex

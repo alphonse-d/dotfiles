@@ -5,7 +5,9 @@
 #                (local plugin marketplaces are blocked by enterprise policy).
 #   Codex:       merges codex/hooks.json into ~/.codex/hooks.json. Codex asks you
 #                to trust changed hooks in /hooks.
-#   Both keep any other hooks and settings already in those files.
+#   Antigravity: merges agy/hooks.json into ~/.gemini/config/hooks.json, and
+#                agy/settings.json (.title) into ~/.gemini/antigravity-cli/settings.json.
+#   All keep any other hooks and settings already in those files.
 #
 # Our hooks are recognised by their command path (tmux/agents/bin/hook.sh), so
 # reruns replace them instead of adding duplicates. Every edited file gets a
@@ -14,6 +16,7 @@ set -eu
 
 AGENTS_DIR=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 OURS_RE='tmux/(agents|claude)/(bin/)?hook\.sh'   # also matches the older paths
+TITLE_RE='tmux/agents/bin/agy-title\.sh'
 STAMP=$(date +%Y%m%d-%H%M%S)
 
 say()  { printf '%s\n' "$*"; }
@@ -68,6 +71,65 @@ merge_hooks() {
   replace_file "$1" "$tmp"
 }
 
+# merge_agy_hooks <installed file> <our hooks file>: agy puts named hook groups at top level,
+# with either flat handler arrays or grouped matcher+hooks arrays per event.
+merge_agy_hooks() {
+  local current=$1 tmp
+  if [ -f "$1" ]; then
+    jq empty "$1" 2>/dev/null || die "$1 is not valid JSON; fix it and rerun (nothing was changed)"
+  else
+    current=/dev/null   # jq -n below starts from {}
+  fi
+  tmp=$(mktemp) || die "mktemp failed"
+  if ! jq --arg re "$OURS_RE" --slurpfile ours "$2" --slurpfile cur "$current" -n '
+      def strip_event($re):
+        map(
+          if has("hooks") then
+            .hooks |= map(select((.command // "") | test($re) | not))
+            | select(.hooks | length > 0)
+          else
+            select((.command // "") | test($re) | not)
+          end
+        );
+      def strip_group($re):
+        with_entries(
+          if .key == "enabled" then .
+          elif (.value | type) == "array" then .value |= strip_event($re) | select(.value | length > 0)
+          else .
+          end
+        );
+      ($cur[0] // {})
+      | with_entries(
+          .value |= strip_group($re)
+          | select((.value | keys - ["enabled"]) | length > 0)
+        )
+      + $ours[0]' > "$tmp"; then
+    rm -f "$tmp"; die "merging $2 into $1 failed (nothing was changed)"
+  fi
+  replace_file "$1" "$tmp"
+}
+
+# merge_agy_settings <installed file> <our settings file>: set .title unless the user
+# already configured a different title command. Returns 0=written, 1=unchanged, 2=skipped.
+merge_agy_settings() {
+  local current=$1 tmp
+  if [ -f "$1" ]; then
+    jq empty "$1" 2>/dev/null || die "$1 is not valid JSON; fix it and rerun (nothing was changed)"
+    if ! jq -e --arg re "$TITLE_RE" '(.title == null) or ((.title.command // "") | test($re))' "$1" >/dev/null 2>&1; then
+      warn "agy: $1 already has a custom title command; skipping"
+      return 2
+    fi
+  else
+    current=/dev/null
+  fi
+  tmp=$(mktemp) || die "mktemp failed"
+  if ! jq --slurpfile ours "$2" --slurpfile cur "$current" -n '
+      ($cur[0] // {}) + {title: $ours[0].title}' > "$tmp"; then
+    rm -f "$tmp"; die "merging $2 into $1 failed (nothing was changed)"
+  fi
+  replace_file "$1" "$tmp"
+}
+
 install_claude() {
   command -v claude >/dev/null || { say "claude: not installed, skipping"; return; }
   local settings=~/.claude/settings.json
@@ -91,6 +153,26 @@ install_codex() {
   fi
 }
 
+install_agy() {
+  command -v agy >/dev/null || { say "agy: not installed, skipping"; return; }
+  local hooks=~/.gemini/config/hooks.json
+  mkdir -p ~/.gemini/config
+  if merge_agy_hooks "$hooks" "$AGENTS_DIR/agy/hooks.json"; then
+    say "agy: merged sidebar hooks into $hooks"
+  else
+    say "agy: hooks already up to date"
+  fi
+  local settings=~/.gemini/antigravity-cli/settings.json rc=0
+  mkdir -p ~/.gemini/antigravity-cli
+  merge_agy_settings "$settings" "$AGENTS_DIR/agy/settings.json" || rc=$?
+  case $rc in
+    0) say "agy: configured window title in $settings" ;;
+    1) say "agy: title already up to date" ;;
+    2) ;;
+  esac
+}
+
 install_claude
 install_codex
-say "done. Restart running Claude/Codex sessions; reload tmux with prefix R."
+install_agy
+say "done. Restart running Claude/Codex/agy sessions; reload tmux with prefix R."

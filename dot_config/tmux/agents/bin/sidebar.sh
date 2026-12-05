@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Left sidebar listing every Claude Code / Codex pane across all tmux sessions,
+# Left sidebar listing every Claude Code / Codex / Antigravity pane across all tmux sessions,
 # ordered by who needs you: waiting > done > working > idle.
 # Pane state comes from hook.sh; colors come from conf/colors.conf via tmux.
 #
@@ -62,14 +62,14 @@ pad() {
 # tool_color <tool> -> REPLY: the activity color for a tool name.
 tool_color() {
   case $1 in
-    Edit|MultiEdit|Write|NotebookEdit|apply_patch) REPLY=$C_DONE ;;
-    Bash|PowerShell|Monitor|shell|exec_command)    REPLY=$C_GREEN ;;
-    Read|Glob|Grep|LSP)                            REPLY=$C_WORK ;;
-    WebFetch|WebSearch)                            REPLY=$C_CYAN ;;
-    Agent|Task|Skill|*:*)                          REPLY=$C_HEAD ;;   # *:* = MCP server:tool
-    Task*|TodoWrite)                               REPLY=$C_ORANGE ;;
-    AskUserQuestion|EnterPlanMode|ExitPlanMode)    REPLY=$C_WAIT ;;
-    *)                                             REPLY=$DIM ;;
+    Edit|MultiEdit|Write|NotebookEdit|apply_patch|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file) REPLY=$C_DONE ;;
+    Bash|PowerShell|Monitor|shell|exec_command|run_command)    REPLY=$C_GREEN ;;
+    Read|Glob|Grep|LSP|read_file|view_file|view_file_outline|view_code_item|grep_search|find_by_name|list_dir) REPLY=$C_WORK ;;
+    WebFetch|WebSearch|search_web|read_url_content)            REPLY=$C_CYAN ;;
+    Agent|Task|Skill|invoke_subagent|define_subagent|run_workflow|*:*) REPLY=$C_HEAD ;;   # *:* = MCP server:tool
+    Task*|TodoWrite)                                           REPLY=$C_ORANGE ;;
+    AskUserQuestion|EnterPlanMode|ExitPlanMode|ask_question)   REPLY=$C_WAIT ;;
+    *)                                                         REPLY=$DIM ;;
   esac
 }
 
@@ -87,6 +87,34 @@ hooks_installed() {
     grep -q "$MARKER" "$1"
   fi
 }
+# agy_hooks_installed <installed file> <our hooks file>: agy puts named groups at top level,
+# with flat event arrays (SessionStart/PreInvocation/Stop) or grouped matcher+hooks arrays (PostToolUse).
+agy_hooks_installed() {
+  [ -f "$1" ] || return 1
+  if command -v jq >/dev/null; then
+    jq -e --arg m "$MARKER" --slurpfile want "$2" '
+      . as $in
+      | [ $want[0] | to_entries[] | .key as $name
+          | (($in[$name].enabled // true) == true)
+            and ([ .value | keys[] as $ev
+              | ($in[$name][$ev] // [])
+              | any(.[]; ((.command // "") | contains($m)) or any(.hooks[]?; (.command // "") | contains($m)))
+            ] | all)
+        ] | all
+    ' "$1" >/dev/null 2>&1
+  else
+    grep -q "$MARKER" "$1"
+  fi
+}
+# agy_title_installed <installed settings file>: a custom title command is configured and enabled.
+agy_title_installed() {
+  [ -f "$1" ] || return 1
+  if command -v jq >/dev/null; then
+    jq -e '((.title.command // "") != "") and ((.title.enabled // true) == true)' "$1" >/dev/null 2>&1
+  else
+    grep -q "agy-title.sh" "$1"
+  fi
+}
 check_notices() {
   (( SECONDS - notices_at < 10 )) && return
   notices_at=$SECONDS notices=()
@@ -96,6 +124,10 @@ check_notices() {
     notices+=("claude hooks not installed")
   command -v codex >/dev/null && ! hooks_installed ~/.codex/hooks.json "$AGENTS_DIR/codex/hooks.json" &&
     notices+=("codex hooks not installed")
+  command -v agy >/dev/null && ! agy_hooks_installed ~/.gemini/config/hooks.json "$AGENTS_DIR/agy/hooks.json" &&
+    notices+=("agy hooks not installed")
+  command -v agy >/dev/null && ! agy_title_installed ~/.gemini/antigravity-cli/settings.json &&
+    notices+=("agy title not installed")
 }
 
 cleanup() { printf '\e[?25h'; }
@@ -112,16 +144,16 @@ ago() {
 
 load() {
   ids=() states=() timestamps=() locations=() titles=() directories=() messages=() agents=()
-  prompts=() prompt_srcs=()
+  prompts=() prompt_srcs=() agent_titles=()
   # \x1f, not tab: tab is IFS whitespace, so read would collapse empty fields and shift the rest.
   local sep=$'\x1f'
   local format="#{pane_id}${sep}#{@agent_state}${sep}#{@agent_since}${sep}"
   format+="#{session_name}:#{window_index}${sep}#{pane_title}${sep}"
   format+="#{b:pane_current_path}${sep}#{@agent_msg}${sep}#{@agent_kind}${sep}"
-  format+="#{@agent_prompt}${sep}#{@agent_prompt_src}"
+  format+="#{@agent_prompt}${sep}#{@agent_prompt_src}${sep}#{@agent_title}"
 
-  local pid state since loc title dir msg agent prompt psrc
-  while IFS="$sep" read -r pid state since loc title dir msg agent prompt psrc; do
+  local pid state since loc title dir msg agent prompt psrc atitle
+  while IFS="$sep" read -r pid state since loc title dir msg agent prompt psrc atitle; do
     ids+=("$pid")
     states+=("$state")
     timestamps+=("$since")
@@ -132,6 +164,7 @@ load() {
     agents+=("$agent")
     prompts+=("$prompt")
     prompt_srcs+=("$psrc")
+    agent_titles+=("$atitle")
   done < <(
     tmux list-panes -a -F "$format" 2>/dev/null |
       awk -F "$sep" -v sep="$sep" '$2 != "" {
@@ -232,7 +265,7 @@ render() {
   for ((i=0; i<n; i++)); do
     local state=${states[i]} since=${timestamps[i]} loc=${locations[i]}
     local title=${titles[i]} dir=${directories[i]} msg=${messages[i]} agent=${agents[i]}
-    local prompt=${prompts[i]} psrc=${prompt_srcs[i]}
+    local prompt=${prompts[i]} psrc=${prompt_srcs[i]} atitle=${agent_titles[i]}
     local color label
     case $state in
       waiting) color=$C_WAIT label="needs you" ;;
@@ -242,6 +275,7 @@ render() {
     esac
     case $agent in
       codex) ;; # Keep Codex's terminal title, which can include its thread name.
+      agy)   title=$atitle ;; # Set by agy-title.sh from conversation_title; empty falls back to directory.
       claude)
         # Claude uses "<glyph> <topic>"; ignore ordinary shell pane titles.
         if (( $(printf "%d" "'${title:0:1}") < 128 )); then
@@ -256,10 +290,15 @@ render() {
     (( i < 9 )) && num=$((i+1))
     (( i == sel_idx )) && hl=$REV
     local l1 l2 tag
-    case $agent in codex) tag="Codex" ;; *) tag="Claude" ;; esac   # hook.sh defaults kind to claude
+    case $agent in
+      claude) tag="Claude" ;;
+      codex)  tag="Codex" ;;
+      agy)    tag="Agy" ;;
+      *)      tag=${agent:-Agent} ;;
+    esac
     l1=$(printf '%s %s %s' "$num" "$loc" "${title:-$dir}")
     l2=$(printf '   %s · %s' "$label" "$(ago "$since")")
-    [ "$state" = waiting ] && [ -n "$msg" ] && l2+=" · $msg"
+    [[ $state == waiting || $state == done ]] && [ -n "$msg" ] && l2+=" · $msg"
     l1=${l1:0:w-2}
 
     local row=()

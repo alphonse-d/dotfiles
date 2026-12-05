@@ -1,0 +1,37 @@
+{
+  "tmux-agent-sidebar": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "bash ~/.config/tmux/agents/bin/hook.sh SessionStart agy",
+        "timeout": 5
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "bash ~/.config/tmux/agents/bin/hook.sh PreInvocation agy",
+        "timeout": 5
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh PostToolUse agy",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "bash ~/.config/tmux/agents/bin/hook.sh Stop agy",
+        "timeout": 5
+      }
+    ]
+  }
+}
