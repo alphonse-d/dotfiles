@@ -1,6 +1,6 @@
 # tmux agent sidebar
 
-A left sidebar (`prefix + e`) listing every Claude Code and Codex session across
+A left sidebar (`prefix + e`) listing Claude Code and Codex agent panes across
 all tmux sessions, sorted by who needs you.
 
 ## How it fits together
@@ -26,6 +26,14 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 | `done`     | your turn | `Stop`; Codex `Interrupt`                                                  |
 | `working`  | working   | `UserPromptSubmit`, `PostToolUse`                                          |
 | `idle`     | idle      | `SessionStart`                                                             |
+
+Claude rows show the topic from Claude's glyph-prefixed pane title: the sidebar
+removes the leading glyph. If the title doesn't start with a non-ASCII glyph,
+the sidebar shows the pane's current directory instead.
+
+Codex rows show the full tmux pane title supplied by Codex, falling back to the
+pane's current directory when no title is available. To show only the Codex
+session title, configure `/title` to use the `thread-title` item.
 
 Each row also shows your last prompt, or the start of the agent's reply
 (`▷`) once it stops: the `prompt` field of `UserPromptSubmit` and the

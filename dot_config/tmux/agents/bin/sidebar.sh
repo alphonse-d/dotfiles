@@ -239,8 +239,18 @@ render() {
       working) color=$C_WORK label="working" ;;
       *)       color=$C_IDLE label="idle" ;;
     esac
-    # Claude titles its pane "<glyph> <topic>"; anything else is a shell title, ignore it.
-    if (( $(printf "%d" "'${title:0:1}") < 128 )); then title=""; else title=${title#* }; fi
+    case $agent in
+      codex) ;; # Keep Codex's terminal title, which can include its thread name.
+      claude)
+        # Claude uses "<glyph> <topic>"; ignore ordinary shell pane titles.
+        if (( $(printf "%d" "'${title:0:1}") < 128 )); then
+          title=""
+        else
+          title=${title#* }
+        fi
+        ;;
+      *) title="" ;;
+    esac
     local num=" " hl=""
     (( i < 9 )) && num=$((i+1))
     (( i == sel_idx )) && hl=$REV
