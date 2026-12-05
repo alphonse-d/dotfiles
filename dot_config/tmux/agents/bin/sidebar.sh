@@ -144,6 +144,7 @@ load() {
 jump() {
   local target=$1
   [ -n "$target" ] || return
+  sel_id=$target
   local here there width
   here=$(tmux display -p -t "$SELF" '#{session_id}:#{window_id}')
   there=$(tmux display -p -t "$target" '#{session_id}:#{window_id}')
