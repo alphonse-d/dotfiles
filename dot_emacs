@@ -358,6 +358,9 @@ Time-grid lines have no file and get an empty string."
 (use-package ob-mermaid
   :after org
   :config
+  (let ((cfg (expand-file-name "~/.config/mermaid/config.json")))
+   (when (file-exists-p cfg)
+    (setq ob-mermaid-default-config-file cfg)))
   (add-to-list 'org-babel-default-header-args:mermaid '(:mkdirp . "yes")) ; create :file's dir
   (add-hook 'org-babel-after-execute-hook #'org-redisplay-inline-images)
 

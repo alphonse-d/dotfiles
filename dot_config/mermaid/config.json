@@ -1,0 +1,7 @@
+{
+  "markdownAutoWrap": false,
+  "flowchart": {
+    "wrappingWidth": 99999
+  },
+  "themeCSS": ".nodeLabel { white-space: nowrap !important; }"
+}
