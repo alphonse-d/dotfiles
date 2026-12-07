@@ -424,6 +424,16 @@ The image is named note-heading-NAME; the heading and NAME are left out when abs
          ("M-g o"          . consult-outline)
          ([remap yank-pop] . consult-yank-pop)))
 
+;;; Agent-shell: AI agents (Claude, Codex, ...) in a comint buffer via ACP
+;; Each agent needs its own ACP adapter on PATH; see the per-agent list at
+;;   https://github.com/xenodium/agent-shell#setup
+;; npm adapters, installed the same way as mermaid-cli above, e.g.:
+;;   npm install -g --prefix ~/.local @agentclientprotocol/claude-agent-acp
+;;   npm install -g --prefix ~/.local @agentclientprotocol/codex-acp
+;; Run each agent's CLI (claude, codex) once outside Emacs to log in;
+;; agent-shell reuses that login by default.
+(use-package agent-shell)
+
 ;;; RSS reader
 (use-package elfeed
   :bind (("C-x w" . elfeed))
