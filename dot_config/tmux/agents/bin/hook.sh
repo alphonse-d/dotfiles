@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Agent hook (Claude Code, Codex, Antigravity) -> tags the tmux pane running the agent with its state.
+# Agent hook (Claude Code, Codex, Antigravity, OpenCode) -> tags the tmux pane running the agent with its state.
 # The sidebar (sidebar.sh) reads these pane options.
 #
 #   @agent_state       waiting | done | working | idle
 #   @agent_since       epoch seconds the state was entered
 #   @agent_msg         short reason (e.g. the permission prompt text)
-#   @agent_kind        claude | codex | agy
+#   @agent_kind        claude | codex | agy | opencode
 #   @agent_prompt      your last prompt, or the start of the agent's last reply (one line)
 #   @agent_prompt_src  user | response
 #   @agent_title       agy conversation title (set/cleared by agy-title.sh)
@@ -14,9 +14,10 @@
 #   HH:MM <US> tool <US> label        (<US> = \x1f)
 #
 # Usage: hook.sh <event> <agent>
-#   Claude: claude/hooks.json (merged into ~/.claude/settings.json)
-#   Codex:  codex/hooks.json  (merged into ~/.codex/hooks.json)
-#   Agy:    agy/hooks.json    (merged into ~/.gemini/config/hooks.json)
+#   Claude:   claude/hooks.json (merged into ~/.claude/settings.json)
+#   Codex:    codex/hooks.json  (merged into ~/.codex/hooks.json)
+#   Agy:      agy/hooks.json    (merged into ~/.gemini/config/hooks.json)
+#   OpenCode: opencode/tmux-agent-sidebar.js (symlinked into ~/.config/opencode/plugins/)
 #   All are installed by ../install.sh; see ../README.md.
 # Must stay fast, print nothing for Claude/Codex (stdout can reach the model),
 # print valid JSON for agy, and never fail the session.
@@ -24,8 +25,8 @@
 shopt -s extglob
 
 case ${2:-} in
-  claude|codex|agy) AGENT=$2 ;;
-  *)                AGENT=${2:-unknown} ;;
+  claude|codex|agy|opencode) AGENT=$2 ;;
+  *)                         AGENT=${2:-unknown} ;;
 esac
 
 reply_and_exit() {
@@ -103,23 +104,24 @@ def patch_files: [scan("\\*\\*\\* (?:Add|Update|Delete) File: ([^\n]+)") | .[0] 
 (.tool_name // .toolCall.name // "" | tostring) as $t
 | ((.tool_input // .toolCall.args) | if type == "object" then . else {} end) as $i
 | ($t | sub("^mcp__"; "") | sub("__"; ":")) + "\u001f" + (
-    if   $t | test("^(Read|Edit|MultiEdit|Write)$") then $i.file_path | base
+    if   $t | test("^(Read|Edit|MultiEdit|Write|read|edit|multiedit|write)$") then ($i.file_path // $i.filePath) | base
     elif $t | test("^(read_file|edit_file|write_file)$") then $i.Path | base
     elif $t | test("^(view_file|view_file_outline)$") then $i.AbsolutePath | base
     elif $t | test("^(replace_file_content|multi_replace_file_content|write_to_file)$") then $i.TargetFile | base
     elif $t == "NotebookEdit"    then $i.notebook_path | base
-    elif $t == "WebFetch"        then $i.url | s | sub("^https?://"; "")
+    elif $t == "WebFetch" or $t == "webfetch" then $i.url | s | sub("^https?://"; "")
     elif $t == "read_url_content" then $i.Url | s | sub("^https?://"; "")
     elif $t == "TaskUpdate"      then "\($i.status | s) #\($i.taskId | s)"
-    elif $t == "TodoWrite"       then "\($i.todos | length) todos"
+    elif $t == "TodoWrite" or $t == "todowrite" then "\($i.todos | length) todos"
     elif $t == "AskUserQuestion" or $t == "ask_question" then $i.questions[0].question | s
-    elif $t == "Agent" or $t == "Task" then $i.description | s
+    elif $t == "question"        then ($i.questions[0].question // $i.header // "") | s
+    elif $t == "Agent" or $t == "Task" or $t == "task" then $i.description | s
     elif $t == "invoke_subagent" then $i.Role | s
     else
       ([$i.command, $i.input, $i.patch] | map(s) | map(select(test("\\*\\*\\* (Add|Update|Delete) File: ")))) as $p
       | if ($p | length) > 0 then $p[0] | patch_files    # Codex apply_patch
         else first(($i.command | cmd), ($i.cmd | cmd), ($i.CommandLine | cmd),
-                   ($i.file_path, $i.path, $i.Path, $i.AbsolutePath, $i.TargetFile,
+                   ($i.file_path, $i.filePath, $i.path, $i.Path, $i.AbsolutePath, $i.TargetFile,
                     $i.DirectoryPath, $i.SearchDirectory,
                     $i.pattern, $i.Pattern, $i.query, $i.Query, $i.url, $i.Url,
                     $i.description, $i.Description,
@@ -183,9 +185,15 @@ case "$1" in
               set_reply "$reply"
             fi ;;
         esac ;;
-      claude|codex)
-        set_state done ""
-        set_reply "$(field last_assistant_message)" ;;
+      claude|codex|opencode)
+        err=$(field error)
+        if [ -n "$err" ]; then
+          oneline "$err" 80
+          set_state done "$REPLY"
+        else
+          set_state done ""
+          set_reply "$(field last_assistant_message)"
+        fi ;;
       *)
         set_state done "" ;;
     esac ;;

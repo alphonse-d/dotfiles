@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Left sidebar listing every Claude Code / Codex / Antigravity pane across all tmux sessions,
+# Left sidebar listing every Claude Code / Codex / Antigravity / OpenCode pane across all tmux sessions,
 # ordered by who needs you: waiting > done > working > idle.
 # Pane state comes from hook.sh; colors come from conf/colors.conf via tmux.
 #
@@ -62,13 +62,13 @@ pad() {
 # tool_color <tool> -> REPLY: the activity color for a tool name.
 tool_color() {
   case $1 in
-    Edit|MultiEdit|Write|NotebookEdit|apply_patch|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file) REPLY=$C_DONE ;;
-    Bash|PowerShell|Monitor|shell|exec_command|run_command)    REPLY=$C_GREEN ;;
-    Read|Glob|Grep|LSP|read_file|view_file|view_file_outline|view_code_item|grep_search|find_by_name|list_dir) REPLY=$C_WORK ;;
-    WebFetch|WebSearch|search_web|read_url_content)            REPLY=$C_CYAN ;;
-    Agent|Task|Skill|invoke_subagent|define_subagent|run_workflow|*:*) REPLY=$C_HEAD ;;   # *:* = MCP server:tool
-    Task*|TodoWrite)                                           REPLY=$C_ORANGE ;;
-    AskUserQuestion|EnterPlanMode|ExitPlanMode|ask_question)   REPLY=$C_WAIT ;;
+    Edit|MultiEdit|Write|NotebookEdit|apply_patch|edit_file|write_file|replace_file_content|multi_replace_file_content|write_to_file|edit|multiedit|write|patch) REPLY=$C_DONE ;;
+    Bash|PowerShell|Monitor|shell|exec_command|run_command|bash)    REPLY=$C_GREEN ;;
+    Read|Glob|Grep|LSP|read_file|view_file|view_file_outline|view_code_item|grep_search|find_by_name|list_dir|read|glob|grep|lsp|list) REPLY=$C_WORK ;;
+    WebFetch|WebSearch|search_web|read_url_content|webfetch|websearch) REPLY=$C_CYAN ;;
+    Agent|Task|Skill|invoke_subagent|define_subagent|run_workflow|task|skill|*:*) REPLY=$C_HEAD ;;   # *:* = MCP server:tool
+    Task*|TodoWrite|todowrite|todoread)                        REPLY=$C_ORANGE ;;
+    AskUserQuestion|EnterPlanMode|ExitPlanMode|ask_question|question) REPLY=$C_WAIT ;;
     *)                                                         REPLY=$DIM ;;
   esac
 }
@@ -115,6 +115,10 @@ agy_title_installed() {
     grep -q "agy-title.sh" "$1"
   fi
 }
+# opencode_plugin_installed <installed plugin file>: our plugin file or symlink is present.
+opencode_plugin_installed() {
+  [ -f "$1" ] && grep -q "$MARKER" "$1"
+}
 check_notices() {
   (( SECONDS - notices_at < 10 )) && return
   notices_at=$SECONDS notices=()
@@ -128,6 +132,8 @@ check_notices() {
     notices+=("agy hooks not installed")
   command -v agy >/dev/null && ! agy_title_installed ~/.gemini/antigravity-cli/settings.json &&
     notices+=("agy title not installed")
+  command -v opencode >/dev/null && ! opencode_plugin_installed ~/.config/opencode/plugins/tmux-agent-sidebar.js &&
+    notices+=("opencode plugin not installed")
 }
 
 cleanup() { printf '\e[?25h'; }
@@ -274,7 +280,7 @@ render() {
       *)       color=$C_IDLE label="idle" ;;
     esac
     case $agent in
-      codex) ;; # Keep Codex's terminal title, which can include its thread name.
+      codex|opencode) ;; # Keep Codex/OpenCode's terminal title.
       agy)   title=$atitle ;; # Set by agy-title.sh from conversation_title; empty falls back to directory.
       claude)
         # Claude uses "<glyph> <topic>"; ignore ordinary shell pane titles.
@@ -291,10 +297,11 @@ render() {
     (( i == sel_idx )) && hl=$REV
     local l1 l2 tag
     case $agent in
-      claude) tag="Claude" ;;
-      codex)  tag="Codex" ;;
-      agy)    tag="Agy" ;;
-      *)      tag=${agent:-Agent} ;;
+      claude)   tag="Claude" ;;
+      codex)    tag="Codex" ;;
+      agy)      tag="Agy" ;;
+      opencode) tag="OpenCode" ;;
+      *)        tag=${agent:-Agent} ;;
     esac
     l1=$(printf '%s %s %s' "$num" "$loc" "${title:-$dir}")
     l2=$(printf '   %s · %s' "$label" "$(ago "$since")")

@@ -7,7 +7,8 @@
 #                to trust changed hooks in /hooks.
 #   Antigravity: merges agy/hooks.json into ~/.gemini/config/hooks.json, and
 #                agy/settings.json (.title) into ~/.gemini/antigravity-cli/settings.json.
-#   All keep any other hooks and settings already in those files.
+#   OpenCode:    symlinks opencode/tmux-agent-sidebar.js into ~/.config/opencode/plugins/tmux-agent-sidebar.js.
+#   All keep any other hooks, plugins, and settings already in those files.
 #
 # Our hooks are recognised by their command path (tmux/agents/bin/hook.sh), so
 # reruns replace them instead of adding duplicates. Every edited file gets a
@@ -172,7 +173,26 @@ install_agy() {
   esac
 }
 
+install_opencode() {
+  command -v opencode >/dev/null || { say "opencode: not installed, skipping"; return; }
+  local src=$AGENTS_DIR/opencode/tmux-agent-sidebar.js
+  local dst=~/.config/opencode/plugins/tmux-agent-sidebar.js
+  mkdir -p ~/.config/opencode/plugins
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$src")" ]; then
+    say "opencode: plugin already up to date"
+    return
+  fi
+  if [ -e "$dst" ] || [ -L "$dst" ]; then
+    cp -pL "$dst" "$dst.bak-$STAMP" 2>/dev/null || true
+    [ -e "$dst.bak-$STAMP" ] && say "  backup: $dst.bak-$STAMP"
+    rm -f "$dst"
+  fi
+  ln -s "$src" "$dst"
+  say "opencode: linked sidebar plugin into $dst"
+}
+
 install_claude
 install_codex
 install_agy
-say "done. Restart running Claude/Codex/agy sessions; reload tmux with prefix R."
+install_opencode
+say "done. Restart running Claude/Codex/agy/OpenCode sessions; reload tmux with prefix R."

@@ -1,6 +1,6 @@
 # tmux agent sidebar
 
-A left sidebar (`prefix + e`) listing Claude Code, Codex, and Antigravity (`agy`) agent panes across
+A left sidebar (`prefix + e`) listing Claude Code, Codex, Antigravity (`agy`), and OpenCode agent panes across
 all tmux sessions, sorted by who needs you.
 
 ## How it fits together
@@ -8,13 +8,14 @@ all tmux sessions, sorted by who needs you.
 ```
 agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 (Claude/Codex/   bin/   │    @agent_state/_since/    bin/, redraws every 1s
- agy)                   │    _msg/_kind/_prompt/        ▲
+ agy/OpenCode)          │    _msg/_kind/_prompt/        ▲
                         │    _prompt_src                │
                         └──► activity log ──────────────┘
                              /tmp/tmux-agents-<uid>-<socket>/<pane>.log
 ```
 
-1. Each agent runs `bin/hook.sh <Event> <agent>` on its lifecycle events.
+1. Each agent runs `bin/hook.sh <Event> <agent>` on its lifecycle events
+   (OpenCode via the `opencode/tmux-agent-sidebar.js` plugin bridge).
 2. `hook.sh` stores the state on the agent's own tmux pane (`$TMUX_PANE`).
    It prints nothing for Claude/Codex (hook stdout can be added to the model's context)
    and outputs `{}` (or `{"decision":"allow"}` on `Stop`) for `agy`.
@@ -23,18 +24,19 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 
 | State      | Shown as  | Set by                                                                     |
 |------------|-----------|----------------------------------------------------------------------------|
-| `waiting`  | needs you | Claude `Notification`, `PreToolUse` (questions/plan); Codex `PermissionRequest` |
-| `done`     | your turn | `Stop`; Codex `Interrupt`                                                  |
-| `working`  | working   | `UserPromptSubmit`, `PostToolUse`; `agy` `PreInvocation`                   |
+| `waiting`  | needs you | Claude `Notification`, `PreToolUse` (questions/plan); Codex `PermissionRequest`; OpenCode `permission.asked`, `form.created` |
+| `done`     | your turn | `Stop`; Codex `Interrupt`; OpenCode `session.execution.succeeded` / `failed` / `interrupted`, `session.idle`, `session.status` (`idle`) |
+| `working`  | working   | `UserPromptSubmit`, `PostToolUse`; `agy` `PreInvocation`; OpenCode prompt hook, `session.execution.started`, `session.status` (`busy`), `tool.execute.after` |
 | `idle`     | idle      | `SessionStart`                                                             |
 
 Claude rows show the topic from Claude's glyph-prefixed pane title: the sidebar
 removes the leading glyph. If the title doesn't start with a non-ASCII glyph,
 the sidebar shows the pane's current directory instead.
 
-Codex rows show the full tmux pane title supplied by Codex, falling back to the
-pane's current directory when no title is available. To show only the Codex
-session title, configure `/title` to use the `thread-title` item.
+Codex and OpenCode rows show the full tmux pane title supplied by the agent,
+falling back to the pane's current directory when no title is available. For
+Codex, configure `/title` to use the `thread-title` item to show only the
+session title.
 
 Antigravity (`agy`) rows show the conversation title supplied via `agy`'s
 `title` setting (`bin/agy-title.sh` -> `@agent_title`), falling back to the
@@ -44,8 +46,8 @@ the sidebar until the pane itself is closed.
 
 Each row also shows your last prompt (`prompt` or `lastUserInput` for `agy`), or
 the start of the agent's reply (`▷`) once it stops (`last_assistant_message` for
-Claude/Codex, or the latest `PLANNER_RESPONSE` in `transcriptPath` for `agy`
-when `jq` is available).
+Claude/Codex/OpenCode, or the latest `PLANNER_RESPONSE` in `transcriptPath` for
+`agy` when `jq` is available).
 Under the list, the **Activity** box shows the selected pane's recent tool calls, newest first. `PostToolUse`
 appends one line per call to that pane's log, which keeps the newest ~100.
 A new session or `/clear` starts both fresh; `SessionEnd` removes them.
@@ -62,11 +64,16 @@ appear in the Activity box without it.
 | `codex/hooks.json` | Codex hook entries, merged into `~/.codex/hooks.json` |
 | `agy/hooks.json` | Antigravity (`agy`) hook entries, merged into `~/.gemini/config/hooks.json` |
 | `agy/settings.json` | Antigravity (`agy`) `title` command, merged into `~/.gemini/antigravity-cli/settings.json` |
+| `opencode/tmux-agent-sidebar.js` | OpenCode plugin bridge, symlinked into `~/.config/opencode/plugins/tmux-agent-sidebar.js` |
 | `install.sh` | installs all of the above; safe to rerun |
 
 Hook commands call `~/.config/tmux/agents/bin/hook.sh` by absolute path, so
 edits to the scripts take effect without reinstalling. Edits to a hooks file need `install.sh` to run again, and Codex
 then asks you to trust the changed hooks in `/hooks`.
+
+The OpenCode bridge uses the V2 server plugin API (`session.execution.*`,
+`session.idle`, `event.data`). OpenCode caches local plugin modules by path, so
+restart OpenCode after editing the plugin instead of only reloading its config.
 
 ## Install
 
