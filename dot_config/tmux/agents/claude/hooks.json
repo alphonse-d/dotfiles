@@ -33,6 +33,28 @@
         ]
       }
     ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh PostToolUseFailure claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh PermissionRequest claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "Notification": [
       {
         "hooks": [
@@ -41,7 +63,8 @@
             "command": "bash ~/.config/tmux/agents/bin/hook.sh Notification claude",
             "timeout": 5
           }
-        ]
+        ],
+        "matcher": "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input"
       }
     ],
     "Stop": [
@@ -50,6 +73,28 @@
           {
             "type": "command",
             "command": "bash ~/.config/tmux/agents/bin/hook.sh Stop claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh StopFailure claude",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh Interrupt claude",
             "timeout": 5
           }
         ]

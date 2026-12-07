@@ -24,9 +24,9 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 
 | State      | Shown as  | Set by                                                                     |
 |------------|-----------|----------------------------------------------------------------------------|
-| `waiting`  | needs you | Claude `Notification`, `PreToolUse` (questions/plan); Codex `PermissionRequest`; OpenCode `permission.asked`, `form.created` |
-| `done`     | your turn | `Stop`; Codex `Interrupt`; OpenCode `session.execution.succeeded` / `failed` / `interrupted`, `session.idle`, `session.status` (`idle`) |
-| `working`  | working   | `UserPromptSubmit`, `PostToolUse`; `agy` `PreInvocation`; OpenCode prompt hook, `session.execution.started`, `session.status` (`busy`), `tool.execute.after` |
+| `waiting`  | needs you | Claude `PermissionRequest`, `Notification` (permission/elicitation types only), `PreToolUse` (questions/plan); Codex `PermissionRequest`, `PreToolUse` (`request_user_input`); OpenCode `permission.asked`, `form.created`. `agy` has no hook for this. |
+| `done`     | your turn | `Stop`; Claude `StopFailure` (API error); Claude/Codex `Interrupt`; OpenCode `session.execution.succeeded` / `failed` / `interrupted`, `session.idle`, `session.status` (`idle`) |
+| `working`  | working   | `UserPromptSubmit`, `PostToolUse`; Claude `PostToolUseFailure`; `agy` `PreInvocation`; OpenCode prompt hook, `session.execution.started`, `session.status` (`busy`), `tool.execute.after` |
 | `idle`     | idle      | `SessionStart`                                                             |
 
 The time next to the state (`working · 12m`) is how long the pane has been in
@@ -53,7 +53,9 @@ the start of the agent's reply (`▷`) once it stops (`last_assistant_message` f
 Claude/Codex/OpenCode, or the latest `PLANNER_RESPONSE` in `transcriptPath` for
 `agy` when `jq` is available).
 Under the list, the **Activity** box shows the selected pane's recent tool calls, newest first. `PostToolUse`
-appends one line per call to that pane's log, which keeps the newest ~100.
+appends one line per call to that pane's log, which keeps the newest ~100. Claude's
+failed calls arrive through `PostToolUseFailure` and are logged too. Codex fires no hook
+for failed, rejected, or aborted tool calls (non-zero shell exits excepted), so those are missing.
 A new session or `/clear` starts both fresh; `SessionEnd` removes them.
 Without `jq`, `hook.sh` falls back to extracting simple string fields with
 `grep`, `head`, and `sed`. Activity logging requires `jq`, so tool calls won't

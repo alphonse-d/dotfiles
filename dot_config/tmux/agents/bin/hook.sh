@@ -169,14 +169,16 @@ case "$1" in
   PreInvocation)
     set_state working ""
     set_prompt "$(field lastUserInput)" user ;;
-  PostToolUse)      set_state working ""; log_activity ;;   # also clears "waiting" after an approval/answer
+  # PostToolUseFailure: Claude reports failed tool calls separately; log them the same way.
+  PostToolUse|PostToolUseFailure) set_state working ""; log_activity ;;   # also clears "waiting" after an approval/answer
   PreToolUse)       set_state waiting "$(field tool_name)" ;;  # matcher limits this to questions/plan approval
   Notification)
     type=$(field notification_type)
+    # claude/hooks.json limits this with a matcher; keep the guard for older installs.
     # idle_prompt fires ~60s after Stop; the pane is already "done", don't flip it to waiting.
     [ "$type" = "idle_prompt" ] && reply_and_exit "$1"
     set_state waiting "$(field message | sed "s/^Claude needs your permission to use /approve /")" ;;
-  PermissionRequest) set_state waiting "approve $(field tool_name)" ;;   # Codex approval prompt
+  PermissionRequest) set_state waiting "approve $(field tool_name)" ;;   # Claude/Codex approval prompt (fires at once)
   Stop)
     case $AGENT in
       agy)
@@ -195,6 +197,8 @@ case "$1" in
             fi ;;
         esac ;;
       claude|codex|opencode)
+        # Only the OpenCode bridge sends .error here; Claude uses StopFailure. Codex fires no Stop
+        # on an API error, so its pane stays "working" until the next prompt.
         err=$(field error)
         if [ -n "$err" ]; then
           oneline "$err" 80
@@ -206,7 +210,11 @@ case "$1" in
       *)
         set_state done "" ;;
     esac ;;
-  Interrupt)        set_state done "interrupted" ;;                     # Codex: you pressed Esc
+  StopFailure)      # Claude: the turn ended on an API error (rate limit, overload, auth); Stop does not fire
+    err=$(field last_assistant_message)
+    oneline "${err:-$(field error)}" 80
+    set_state done "${REPLY:-error}" ;;
+  Interrupt)        set_state done "interrupted" ;;                     # Claude/Codex/OpenCode: you pressed Esc
   # agy has no SessionEnd hook yet (https://github.com/google-antigravity/antigravity-cli/issues/1829);
   # add SessionEnd to agy/hooks.json and rerun install.sh once available.
   SessionEnd)

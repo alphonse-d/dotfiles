@@ -34,6 +34,18 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "request_user_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash ~/.config/tmux/agents/bin/hook.sh PreToolUse codex",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [
