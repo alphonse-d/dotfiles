@@ -29,6 +29,10 @@ agent event ──► hook.sh ──► tmux pane options ──► sidebar.sh
 | `working`  | working   | `UserPromptSubmit`, `PostToolUse`; `agy` `PreInvocation`; OpenCode prompt hook, `session.execution.started`, `session.status` (`busy`), `tool.execute.after` |
 | `idle`     | idle      | `SessionStart`                                                             |
 
+The time next to the state (`working · 12m`) is how long the pane has been in
+that state, so tool calls inside one turn do not restart it. Use the Activity
+box to see when the last tool call happened.
+
 Claude rows show the topic from Claude's glyph-prefixed pane title: the sidebar
 removes the leading glyph. If the title doesn't start with a non-ASCII glyph,
 the sidebar shows the pane's current directory instead.

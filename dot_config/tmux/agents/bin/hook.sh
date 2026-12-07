@@ -51,11 +51,20 @@ sock=${TMUX%%,*}; sock=${sock##*/}
 ACT_DIR=/tmp/tmux-agents-$UID-${sock:-default}
 ACT_LOG=$ACT_DIR/${TMUX_PANE#%}.log
 
+# set_state <state> <msg> [reset]: mark the pane's state. @agent_since is when the pane
+# entered the state, so it only moves on a real transition (or with reset), not on every
+# tool call within the same "working" state.
 set_state() {
+  local state=$1 msg=$2 reset=${3:-} since prev
+  if [ -z "$reset" ]; then
+    prev=$(tmux show -p -t "$TMUX_PANE" -v @agent_state 2>/dev/null)
+    [ "$prev" = "$state" ] && since=$(tmux show -p -t "$TMUX_PANE" -v @agent_since 2>/dev/null)
+  fi
+  [ -n "$since" ] || since=$(date +%s)
   tmux set -p -t "$TMUX_PANE" @agent_kind "$AGENT" \; \
-       set -p -t "$TMUX_PANE" @agent_state "$1" \; \
-       set -p -t "$TMUX_PANE" @agent_since "$(date +%s)" \; \
-       set -p -t "$TMUX_PANE" @agent_msg "$2" 2>/dev/null
+       set -p -t "$TMUX_PANE" @agent_state "$state" \; \
+       set -p -t "$TMUX_PANE" @agent_since "$since" \; \
+       set -p -t "$TMUX_PANE" @agent_msg "$msg" 2>/dev/null
 }
 
 if command -v jq >/dev/null; then
@@ -153,7 +162,7 @@ case "$1" in
       ""|startup|clear) clear_prompt; rm -f "$ACT_LOG" ;;
     esac ;;
   UserPromptSubmit)
-    set_state working ""
+    set_state working "" reset
     prompt=$(field prompt)
     # Text the harness injects is not something you typed.
     [[ $prompt == *'<system-reminder>'* || $prompt == *'<task-'* ]] || set_prompt "$prompt" user ;;
@@ -164,7 +173,7 @@ case "$1" in
   PreToolUse)       set_state waiting "$(field tool_name)" ;;  # matcher limits this to questions/plan approval
   Notification)
     type=$(field notification_type)
-    # idle_prompt fires ~60s after Stop; the pane is already "done", keep its timestamp.
+    # idle_prompt fires ~60s after Stop; the pane is already "done", don't flip it to waiting.
     [ "$type" = "idle_prompt" ] && reply_and_exit "$1"
     set_state waiting "$(field message | sed "s/^Claude needs your permission to use /approve /")" ;;
   PermissionRequest) set_state waiting "approve $(field tool_name)" ;;   # Codex approval prompt
