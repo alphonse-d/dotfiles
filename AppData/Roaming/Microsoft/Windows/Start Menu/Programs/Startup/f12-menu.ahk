@@ -91,12 +91,14 @@ FocusOrRun(exe, runTarget := exe, titleHas := "") {
     WinActivate(shown[1])
 }
 
-; A FocusOrRun entry for a Linux GUI app shown through WSLg, launched as `wsl.exe <command>` in the default distro.
+; A FocusOrRun entry for a Linux GUI app shown through WSLg, run by your login shell in the default distro.
 ; WSLg windows all belong to msrdc.exe, so they're told apart by title, which is whatever the app sets: Emacs's is
 ; emacs@<host> with one frame, but just the buffer name with several, unless frame-title-format says otherwise.
-; wsl.exe runs the command through your default shell (zsh reads .zshenv, so its PATH applies) and stays running,
-; hidden, until the app exits.
-WslgApp(command, titleHas) => () => FocusOrRun("msrdc.exe", () => Run("wsl.exe --cd ~ " command, , "Hide"), titleHas)
+; --shell-type login runs your default shell as a login shell, so it reads your profile and the app gets its PATH,
+; like ~/.local/bin. Without it the shell is a non-login one that skips the profile. wsl.exe stays running, hidden,
+; until the app exits.
+WslgApp(command, titleHas) => () => FocusOrRun("msrdc.exe"
+    , () => Run("wsl.exe --cd ~ --shell-type login " command, , "Hide"), titleHas)
 
 ; The app's real top-level windows, front to back: roughly what Alt-Tab would show for it. titleHas, if given, keeps
 ; only those whose title contains it. Cloaked windows are left out, unless cloaked is true, which returns only them;
