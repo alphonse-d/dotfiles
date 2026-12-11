@@ -24,11 +24,13 @@ menuHook := 0  ; the InputHook a menu is waiting on, or 0 when no menu is open
 ;     "w", ["Wiki",     Link("https://wiki.epic.com/")],
 launcherMenu := MenuMap(
     "e", ["Emacs", WslgApp("emacs --geometry=160x40", "emacs")],
-    "m", ["Outlook",   () => FocusOrRun("olk.exe")],
 )
 
 ; Entries for apps only some machines have, added only where they're installed. Checked once when the script loads,
 ; so reload it after installing one.
+; New Outlook is a packaged app, so this is its app execution alias, which Run finds on PATH.
+if FileExist(localAppData "\Microsoft\WindowsApps\olk.exe")
+    AddEntry(launcherMenu, "m", ["Outlook", () => FocusOrRun("olk.exe")])
 protonPass := localAppData "\ProtonPass\ProtonPass.exe"
 if FileExist(protonPass)
     AddEntry(launcherMenu, "p", ["ProtonPass", () => Run('"' protonPass '"')])
