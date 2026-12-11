@@ -25,8 +25,13 @@ menuHook := 0  ; the InputHook a menu is waiting on, or 0 when no menu is open
 launcherMenu := MenuMap(
     "e", ["Emacs", WslgApp("emacs --geometry=160x40", "emacs")],
     "m", ["Outlook",   () => FocusOrRun("olk.exe")],
-    "p", ["ProtonPass", () => Run('"' localAppData '\ProtonPass\ProtonPass.exe"')],
 )
+
+; Entries for apps only some machines have, added only where they're installed. Checked once when the script loads,
+; so reload it after installing one.
+protonPass := localAppData "\ProtonPass\ProtonPass.exe"
+if FileExist(protonPass)
+    AddEntry(launcherMenu, "p", ["ProtonPass", () => Run('"' protonPass '"')])
 
 F12::RunPrefixMenu(launcherMenu)
 
