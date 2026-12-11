@@ -4,13 +4,15 @@
 # Pane state comes from hook.sh; colors come from conf/colors.conf via tmux.
 #
 # Keys:  j/k or arrows  move      Enter  jump to pane (sidebar follows)
-#        1-9            jump      n      jump to next pane needing you
+#        1-9            jump to visible row      n      jump to next pane needing you
 #        Esc/Tab        back to previous pane     q  close sidebar
 
 SELF=$TMUX_PANE
 AGENTS_DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 MARKER="tmux/agents/bin/hook.sh"   # every hook command we install contains this
 sel_id=""      # pane id of the selected row, kept stable across refreshes
+scroll_top=0   # index of the first agent row shown; render() keeps the selection in view
+VIS_TOP=0 VIS_END=0   # visible row range from the last render, for the 1-9 keys
 
 R=$'\e[0m' B=$'\e[1m' DIM=$'\e[2m' REV=$'\e[7m'
 
@@ -268,6 +270,9 @@ render() {
     ((used++))
   done
   (( ${#notices[@]} )) && { out+="${K}${NL}"; ((used++)); }
+  # Build every row first (head line + body lines) so we can pick a scroll window.
+  # The row number is added at draw time because it depends on the scroll offset.
+  local heads=() hcolors=() body=() bstart=() blen=()
   for ((i=0; i<n; i++)); do
     local state=${states[i]} since=${timestamps[i]} loc=${locations[i]}
     local title=${titles[i]} dir=${directories[i]} msg=${messages[i]} agent=${agents[i]}
@@ -292,9 +297,6 @@ render() {
         ;;
       *) title="" ;;
     esac
-    local num=" " hl=""
-    (( i < 9 )) && num=$((i+1))
-    (( i == sel_idx )) && hl=$REV
     local l1 l2 tag
     case $agent in
       claude)   tag="Claude" ;;
@@ -303,34 +305,76 @@ render() {
       opencode) tag="OpenCode" ;;
       *)        tag=${agent:-Agent} ;;
     esac
-    l1=$(printf '%s %s %s' "$num" "$loc" "${title:-$dir}")
+    l1=$(printf '%s %s' "$loc" "${title:-$dir}")
     l2=$(printf '   %s · %s' "$label" "$(ago "$since")")
     [[ $state == waiting || $state == done ]] && [ -n "$msg" ] && l2+=" · $msg"
-    l1=${l1:0:w-2}
+    l1=${l1:0:w-4}   # leaves room for "<num> " prepended at draw time
+    pad "$l1" $((w-4))
+    heads+=("$REPLY") hcolors+=("$color")
 
-    local row=()
-    pad "$l1" $((w-2))
-    row+=("${hl}${color}●${R}${hl}${B} ${REPLY}${R}")
-    row+=("${color}${l2:0:w}${R}")
-    row+=("${DIM}   ${tag}${R}")
+    bstart+=(${#body[@]})
+    body+=("${color}${l2:0:w}${R}")
+    body+=("${DIM}   ${tag}${R}")
     # Last prompt, or the agent's reply (▷) once it stops: up to 3 wrapped lines.
     if [ -n "$prompt" ]; then
       wrap "$prompt" $((w-3)) 3
       for ((j=0; j<${#WRAPPED[@]}; j++)); do
         if [ "$psrc" = response ] && (( j == 0 )); then
-          row+=(" ${C_HEAD}${B}▷${R} ${WRAPPED[j]}")
+          body+=(" ${C_HEAD}${B}▷${R} ${WRAPPED[j]}")
         else
-          row+=("   ${WRAPPED[j]}")
+          body+=("   ${WRAPPED[j]}")
         fi
       done
     fi
-
-    (( used + ${#row[@]} <= list_end )) || break
-    for l in "${row[@]}"; do out+="${l}${K}${NL}"; done
-    ((used += ${#row[@]}))
-    (( used < list_end )) && { out+="${K}${NL}"; ((used++)); }   # gap between rows
+    blen+=($(( ${#body[@]} - bstart[i] + 1 )))   # +1 for the head line
   done
-  (( i < n && used < list_end )) && out+="${DIM}   +$(( n - i )) more${R}${K}${NL}"
+
+  # fit <top> -> FIT_END: first row index past the window starting at <top>.
+  # Reserves a line for "↑ above" when top > 0 and for "↓ below" when rows remain.
+  local avail=$(( list_end - used ))
+  fit() {
+    local t=$1 budget=$avail k u
+    (( t > 0 )) && ((budget--))
+    local pass
+    for pass in 0 1; do
+      u=0
+      for ((k=t; k<n; k++)); do
+        (( u + blen[k] <= budget )) || break
+        ((u += blen[k]))
+      done
+      (( k >= n || pass == 1 )) && break
+      ((budget--))   # rows remain: make room for "↓ below" and refit
+    done
+    (( k == t && t < n )) && k=$((t+1))   # always show at least one (clipped) row
+    FIT_END=$k
+  }
+
+  # Scroll so the selected row is visible, without jumping when it already is.
+  (( scroll_top > sel_idx )) && scroll_top=$sel_idx
+  (( scroll_top >= n )) && scroll_top=$(( n > 0 ? n - 1 : 0 ))
+  while (( n )); do fit "$scroll_top"; (( sel_idx < FIT_END )) && break; ((scroll_top++)); done
+  # Fill empty space at the bottom (rows closed, or pane grew) by scrolling back up.
+  while (( scroll_top > 0 && FIT_END == n )); do
+    fit $(( scroll_top - 1 )); (( FIT_END == n )) || { fit "$scroll_top"; break; }
+    ((scroll_top--))
+  done
+
+  local end=$FIT_END k clip=$list_end
+  (( end < n )) && ((clip--))   # a clipped row must leave room for "↓ more"
+  if (( scroll_top > 0 )); then
+    out+="${DIM}   ↑ ${scroll_top} more${R}${K}${NL}"; ((used++))
+  fi
+  for ((i=scroll_top; i<end; i++)); do
+    local num=" " hl=""
+    (( i - scroll_top < 9 )) && num=$(( i - scroll_top + 1 ))
+    (( i == sel_idx )) && hl=$REV
+    out+="${hl}${hcolors[i]}●${R}${hl}${B} ${num} ${heads[i]}${R}${K}${NL}"; ((used++))
+    for ((k=bstart[i]; k < bstart[i] + blen[i] - 1 && used < clip; k++)); do
+      out+="${body[k]}${K}${NL}"; ((used++))
+    done
+  done
+  (( end < n )) && out+="${DIM}   ↓ $(( n - end )) more${R}${K}${NL}"
+  VIS_TOP=$scroll_top VIS_END=$end
   out+="${E}[J"
   (( act_h )) && activity_box $(( lines - act_h )) "$act_h" "$cols" "$sel_idx"
   out+="${E}[$((lines));1H${DIM} ⏎ jump  n next  q close${R}${K}"
@@ -360,7 +404,7 @@ while :; do
     j) move 1 ;;
     k) move -1 ;;
     ""|$'\n') jump "$sel_id" ;;   # Enter
-    [1-9]) jump "${ids[key-1]}" ;;
+    [1-9]) (( VIS_TOP + key - 1 < VIS_END )) && jump "${ids[VIS_TOP + key - 1]}" ;;   # numbers match the visible rows
     n) for i in "${!states[@]}"; do
          [[ ${states[i]} == waiting || ${states[i]} == done ]] && { jump "${ids[i]}"; break; }
        done ;;
