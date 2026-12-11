@@ -34,6 +34,9 @@ F12::RunPrefixMenu(launcherMenu)
 
 ; The macOS Dock behavior: if the app is running, bring its windows forward instead of opening a new one; if it's
 ; already in front, cycle to its next window; only launch it if nothing is open.
+; Windows on screen come first. Failing those, it focuses a cloaked one: GlazeWM cloaks the windows of workspaces
+; that aren't shown, and focusing one makes GlazeWM switch to its workspace. That also catches windows on other
+; virtual desktops, which is better than launching a duplicate.
 ; It matches windows by process name, so packaged (UWP) apps like Calculator won't match; they all run under
 ; ApplicationFrameHost.exe. WSLg apps all run under msrdc.exe, so those need titleHas too; see WslgApp.
 ; runTarget is what to Run when no window matches, or a function to call instead. titleHas, if given, keeps only the
@@ -42,6 +45,14 @@ FocusOrRun(exe, runTarget := exe, titleHas := "") {
     SetWinDelay(0)
     wins := AppWindows(exe, titleHas)
     if !wins.Length {
+        ; AutoHotkey counts cloaked windows as hidden, so neither WinGetList nor WinActivate sees them without this.
+        ; Like every such setting it lasts only until this hotkey's thread ends.
+        DetectHiddenWindows(true)
+        cloaked := AppWindows(exe, titleHas, true)
+        if cloaked.Length {
+            WinActivate(cloaked[1])
+            return
+        }
         if HasMethod(runTarget)
             runTarget()
         else
@@ -81,10 +92,13 @@ FocusOrRun(exe, runTarget := exe, titleHas := "") {
 WslgApp(command, titleHas) => () => FocusOrRun("msrdc.exe", () => Run("wsl.exe --cd ~ " command, , "Hide"), titleHas)
 
 ; The app's real top-level windows, front to back: roughly what Alt-Tab would show for it. titleHas, if given, keeps
-; only those whose title contains it.
-AppWindows(exe, titleHas := "") {
+; only those whose title contains it. Cloaked windows are left out, unless cloaked is true, which returns only them;
+; that needs DetectHiddenWindows on, and truly hidden windows (not WS_VISIBLE) are still left out.
+AppWindows(exe, titleHas := "", cloaked := false) {
     wins := []
     for hwnd in WinGetList("ahk_exe " exe) {
+        if !DllCall("IsWindowVisible", "ptr", hwnd)
+            continue
         title := WinGetTitle(hwnd)
         if title = "" || (titleHas != "" && !InStr(title, titleHas))
             continue
@@ -95,7 +109,7 @@ AppWindows(exe, titleHas := "") {
         ; like EMC2 need that exception: their main window is owned by a hidden ThunderRT6Main window.
         if !(exStyle & 0x40000) && Owner(hwnd)
             continue
-        if IsCloaked(hwnd)
+        if IsCloaked(hwnd) != cloaked
             continue
         wins.Push(hwnd)
     }
@@ -117,7 +131,8 @@ ActiveIsAmong(wins) {
 
 Owner(hwnd) => DllCall("GetWindow", "ptr", hwnd, "uint", 4, "ptr")  ; GW_OWNER
 
-; Cloaked windows are "visible" but not on screen: other virtual desktops, suspended UWP apps.
+; Cloaked windows are "visible" but not on screen: hidden GlazeWM workspaces, other virtual desktops, suspended UWP
+; apps.
 IsCloaked(hwnd) {
     cloaked := 0
     DllCall("dwmapi\DwmGetWindowAttribute", "ptr", hwnd, "uint", 14, "uint*", &cloaked, "uint", 4)  ; DWMWA_CLOAKED
